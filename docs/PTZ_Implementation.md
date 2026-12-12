@@ -326,6 +326,8 @@ The demo in `ptz_laptop_demo/` runs every part on one Windows laptop (webcam = P
 
 Tested end to end on a Linux test machine (OpenCV 4.14, FAISS 1.16, CPU) with 6 enrolled people and 1 stranger: all sessions correct in all three camera modes, every misuse case refused, damaged database detected and restored from the second backup folder, tampered audit entry detected; single-frame recognition 29 of 31, 0 wrong matches, 5 of 5 strangers unknown. Not tested on a real Windows laptop or webcam. Details: `ptz_laptop_demo/USER_GUIDE.md` (and the PDF).
 
+**Test data, 12 December 2026:** 50 synthetic test students (25 men, 25 women, Indian faces of about 24 years, made by an AI face generator, so no real people) with 3 photos each, in `sim\people` of the laptop demo (folders `S001_<Name>` to `S050_<Name>`; copy in the project files as `ptz_concept/laptop_demo/test_students_50.zip`). Full demo run with them: 50 of 50 enrolled, 36 of 36 faces recognised in the classroom pictures with 0 wrong, all 50 recognised from the PTZ video. Finding: SFace sees faces of one ethnic group as more alike, so near-duplicates had to be removed from the test set; the face model must be checked on real students of the college before it is chosen (point 9 below). Details: USER_GUIDE.md Section 12.1.
+
 ## 13. Assumptions and open points
 
 | # | Point | Status |
@@ -346,6 +348,7 @@ Tested end to end on a Linux test machine (OpenCV 4.14, FAISS 1.16, CPU) with 6 
 | Date | Version | Change |
 |---|---|---|
 | 25 November 2026 | 1 | Concept, deck, four diagrams, laptop demo with four apps; tone removed; office enrolment path; face database only on the Edge AI |
+| 12 December 2026 | 2.3 | 50 synthetic test students (3 photos each) for the laptop demo, checked with a full demo run; user guide Section 12.1 |
 | 26 November 2026 | 2.2 | Low-level design document for the four software products added; converter now treats a 403 refusal from the Edge AI as final |
 | 26 November 2026 | 2.1 | PDF versions of the four diagrams added; small layout fixes (box borders, enrolment diagram labels) |
 | 26 November 2026 | 2 | Staff-supervised enrolment on a dedicated college phone with camera specification; sessions and student lists from the central system; NOT_IN_LIST and LOCAL sessions; pull API by session at any time; RF reader fallback; lecturer override within 2 days; face database backup and misuse protection; central system role in the stack; diagrams, demo (five apps) and user guide updated |

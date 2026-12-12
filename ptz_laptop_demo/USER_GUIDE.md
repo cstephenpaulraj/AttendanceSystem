@@ -198,7 +198,7 @@ When a person has 2 or more photos, the last photo is never used for enrolment. 
 
 Step by step (APP 2 and APP 3 must be running: **0_Start_Servers.bat**):
 
-1. **Collect photos.** Make the folder `sim\people`. Add one folder per person named `<ID>_<Name>`, for example `S001_Asha`, with 2 to 5 clear photos of that person alone. Use photos of people who agree to it. Optionally add a folder `UNKNOWN_visitor` with a stranger who must not be recognised.
+1. **Collect photos.** Make the folder `sim\people`. Add one folder per person named `<ID>_<Name>`, for example `S001_Asha`, with 2 to 5 clear photos of that person alone. Use photos of people who agree to it, or the ready-made set of 50 synthetic test students (Section 12.1). Optionally add a folder `UNKNOWN_visitor` with a stranger who must not be recognised.
 2. **S1_Make_Simulation.bat** creates everything in `sim` and opens the folder.
 3. **S2_Central_System_Sends_Students_And_Sessions.bat**: APP 5 sends the student list and today's 3 sessions, then lists them.
 4. **S3_Supervised_Enrolment_From_Photos.bat**: APP 1, logged in as STAFF01 on COLLEGE-PHONE-01, sends every student's shots. Watch both dashboards: each student shows "Supervised by STAFF01".
@@ -210,6 +210,65 @@ Step by step (APP 2 and APP 3 must be running: **0_Start_Servers.bat**):
 10. **S8_Central_System_Pulls_Attendance.bat**: APP 5 pulls the attendance of all 3 sessions and saves `attendance_today.csv`.
 
 To start again from an empty database, close APP 2 and APP 3 and run **Reset_Demo_Data.bat**. It deletes the database, its backups and the backup key.
+
+### 12.1 Ready-made test students: 50 synthetic faces
+
+For a bigger test than a handful of volunteers, there is a set of 50 test students in `sim\people` (added 12 December 2026). A copy is in the project files as `ptz_concept/laptop_demo/test_students_50.zip`. Unzip it into the demo folder to get `sim\people` back.
+
+- **No real people.** Every face was made by an AI face generator (StyleGAN2, trained on the public FFHQ face set) and belongs to nobody. No consent is needed. Use them for testing and demonstrations only (the generator was trained on a face set licensed for non-commercial use).
+- **50 students:** 25 men (S001 to S025) and 25 women (S026 to S050), Indian faces of about 24 years. The names are made up.
+- **Folder names:** `S` + 3-digit number + `_` + name, for example `S001_Arjun_Sharma`, `S026_Priya_Raman`.
+- **3 photos per student:** `photo_1.jpg` is the face looking at the camera. `photo_2.jpg` has a small change of head pose and expression. `photo_3.jpg` has different lighting from one side, a different colour of light, a small tilt and zoom, and a slight blur, as another camera would see it. The simulation enrols photos 1 and 2 and keeps photo 3 back for recognition only.
+
+| ID | Name | ID | Name |
+|---|---|---|---|
+| S001 | Arjun Sharma | S026 | Priya Raman |
+| S002 | Rahul Verma | S027 | Ananya Iyer |
+| S003 | Karthik Subramanian | S028 | Divya Nair |
+| S004 | Vikram Reddy | S029 | Kavya Reddy |
+| S005 | Aditya Kulkarni | S030 | Sneha Patil |
+| S006 | Rohan Mehta | S031 | Pooja Sharma |
+| S007 | Suresh Kumar | S032 | Lakshmi Narayanan |
+| S008 | Pranav Nair | S033 | Meera Menon |
+| S009 | Siddharth Iyer | S034 | Aishwarya Rao |
+| S010 | Manoj Pillai | S035 | Nandini Gupta |
+| S011 | Amit Patel | S036 | Shreya Kulkarni |
+| S012 | Harish Gowda | S037 | Deepika Pillai |
+| S013 | Nikhil Joshi | S038 | Swathi Krishnan |
+| S014 | Deepak Yadav | S039 | Neha Verma |
+| S015 | Sanjay Rao | S040 | Harini Subramaniam |
+| S016 | Abhishek Singh | S041 | Anjali Singh |
+| S017 | Vignesh Raman | S042 | Revathi Murugan |
+| S018 | Gaurav Chauhan | S043 | Ritu Agarwal |
+| S019 | Ajay Menon | S044 | Sowmya Hegde |
+| S020 | Rajesh Naidu | S045 | Keerthana Bose |
+| S021 | Kunal Desai | S046 | Isha Joshi |
+| S022 | Varun Bhat | S047 | Bhavana Shetty |
+| S023 | Sandeep Mishra | S048 | Madhuri Desai |
+| S024 | Ashwin Krishnan | S049 | Gayathri Venkatesh |
+| S025 | Tarun Malhotra | S050 | Tanvi Mehta |
+
+How to use them: run Section 12 from step 2 (**S1_Make_Simulation.bat**). With 50 students the simulation makes 50 enrolment folders, 6 classroom pictures with 6 students each, and a PTZ video with all 50 students seated in two rows (10 taught points).
+
+With 50 students, the 6 classroom pictures show only about 28 different students, because each picture picks 6 students at random. Step 5 (**S4**, session ANAT101 from the pictures) therefore marks about 28 PRESENT and the others ABSENT. That is correct, because those students are not in any picture. To see every student in one session, use the PTZ video, which has all 50 seated: step 6 (**S5**) or `.venv\Scripts\python app4_attendance.py --subject ANAT101 --source sim\classroom.mp4`. More pictures also help: `.venv\Scripts\python tools\make_simulation.py --people sim\people --out sim --scenes 20` shows about 48 of the 50.
+
+How the set was checked (with the demo's own YuNet detector and SFace recogniser):
+
+| Check | Result |
+|---|---|
+| One face in every photo, passing the enrolment quality checks | 150 of 150 photos |
+| Photos of the same student match each other | lowest similarity 0.53, average 0.82 (match threshold 0.40) |
+| Different students are not taken for each other at enrolment | closest pair of different students 0.53 on the enrolment shots (duplicate limit 0.55): all 50 accepted |
+| Held-back photo 3 recognised against the 50 enrolled students | 50 of 50, every one with a clear lead over the next student |
+| Full demo run (APP 5 list, APP 1 supervised enrolment of all 50) | 50 of 50 stored on the Edge AI |
+| Classroom pictures (tests\check_scenes.py) | 36 of 36 faces recognised, 0 wrong |
+| Session ANAT101 from the 6 classroom pictures | 28 PRESENT (the 28 students who appear in the pictures), 22 ABSENT |
+| Session PHYS102 from the PTZ video (standby camera) | 49 PRESENT and S050 NOT_IN_LIST (S050 is left out of that session on purpose) |
+
+Things to know:
+
+- SFace finds faces of one ethnic group more alike than faces of mixed groups. Many faces made at first were too close to each other and would have been refused as duplicates (similarity 0.55 or more). Faces were kept only if SFace saw them as clearly different people. The real system should be checked with real students of the college for the same effect before the face model is chosen (see the face model point in PTZ_Implementation.md).
+- The faces are generated. A few have small flaws of AI images (for example odd earrings or hair edges), and photo 3 can show a mirrored strip at a corner from the tilt. They do not affect the test.
 
 ## 13. Backups, corruption and misuse
 
@@ -332,6 +391,7 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | app1_face_capture.py ... app5_central_system.py | The five apps |
 | common\ | Shared settings, face engine (YuNet + SFace) and picture sources |
 | tools\make_simulation.py | Photo synthesis and central system files for the simulation |
+| sim\people\ | 50 synthetic test students, 3 photos each (Section 12.1; not in the repository, copy in the project files as test_students_50.zip) |
 | tools\restore_backup.py | Backup check and restore |
 | tools\download_models.py | Checks and, if needed, downloads the face models |
 | tests\check_scenes.py | Recognition check against sim\expected.txt |
