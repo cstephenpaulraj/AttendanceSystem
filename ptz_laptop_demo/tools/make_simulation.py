@@ -142,9 +142,9 @@ def make_video(people, out_path, fps=10):
     pos = stops[0]
     for s in stops:
         for x in np.linspace(pos, s, fps).astype(int):        # 1 s move
-            vw.write(wide[:, x:x + 1280])
+            vw.write(np.ascontiguousarray(wide[:, x:x + 1280]))   # a contiguous copy: OpenCV on Windows fails on a strided view
         for _ in range(int(fps * 1.5)):                       # 1.5 s still at the taught point
-            vw.write(wide[:, s:s + 1280])
+            vw.write(np.ascontiguousarray(wide[:, s:s + 1280]))
         pos = s
     vw.release()
     return len(stops)
