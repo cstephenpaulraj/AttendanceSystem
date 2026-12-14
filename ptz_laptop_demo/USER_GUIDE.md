@@ -1,6 +1,6 @@
 # PTZ Laptop Demo: User Guide
 
-AI-Driven Classroom Attendance System, PTZ taught-point concept. Five apps that run together on one Windows laptop. Version 2 (26 November 2026): staff-supervised enrolment on a college phone, lecture sessions sent by the college central system, RF reader fallback, lecturer override, encrypted face database backups.
+AI-Driven Classroom Attendance System, PTZ taught-point concept. Five apps that run together on one Windows laptop. Version 2 (26 November 2026): staff-supervised enrolment on a college phone, lecture sessions sent by the college central system, RF reader fallback, lecturer override, encrypted face database backups. Update of 14 December 2026: a Tapo C200 Wi-Fi camera looking at the laptop screen, with a standalone camera alignment app (Section 12.2). Versions and git tags: Section 20.
 
 ## 1. What this demo is
 
@@ -13,6 +13,8 @@ One laptop plays every part of the PTZ concept. The laptop webcam stands in for 
 | APP 3 Edge AI service | Edge AI server | Face database (only here), sessions and student lists from the central system, attendance, lecturer override, encrypted backups, audit log, pull API | http://127.0.0.1:8002 |
 | APP 4 Attendance | Attendance software on the Edge AI | Runs one lecture session: primary camera, standby camera if the primary fails, RF card readers if both fail | Camera window + console |
 | APP 5 College central system | The college's central system (simulator) | Sends the student list (with RF card numbers) and the day's lecture sessions; pulls each session's attendance at any time | Console |
+| APP 6 Camera alignment | Installer aiming the PTZ camera | Full-screen alignment pictures on the laptop screen; never connects to the camera (Section 12.2) | Full screen |
+| APP 7 Screen display | The students in the hall | Started by APP 4 with `--screen`: shows the session's students on the laptop screen for the Tapo camera (Section 12.2) | Full screen |
 
 Rules followed by the demo:
 
@@ -31,7 +33,7 @@ Yes. All apps run at the same time on one laptop, and none of them needs an NVID
 | Python | 3.10, 3.11, 3.12 or 3.13 (python.org, or your existing Anaconda) |
 | Disk space | About 0.5 GB (Python packages about 360 MB, face models 39 MB, code and data less than 50 MB) |
 | Memory | 4 GB RAM or more |
-| Camera | The built-in laptop webcam (or any USB webcam) |
+| Camera | The built-in laptop webcam (or any USB webcam). Optional: a Tapo C200 Wi-Fi camera on the same Wi-Fi (Section 12.2) |
 | Internet | Only during setup, to install the Python packages |
 
 Only one app can use the webcam at a time. Close APP 1 before you start APP 4, and close Teams, Zoom or the Windows Camera app.
@@ -168,7 +170,8 @@ Each session also shows `origin`: **CENTRAL** (sent by the central system) or **
 |---|---|
 | --session ID / --subject CODE | Which session to run (default: the current session of the hall) |
 | --local-class MBBS1 | Start a LOCAL session that the central system did not send (flagged LOCAL) |
-| --source camera | Primary camera: live webcam (default), a webcam number, a photo, a folder, a video, or `fail` |
+| --source camera | Primary camera: live webcam (default), a webcam number, `tapo` (Tapo C200, stream1), `tapo2` (stream2), an `rtsp://` address, a photo, a folder, a video, or `fail` |
+| --screen | Show the session's students full-screen on the laptop (APP 7) for the Tapo camera; see Section 12.2 for its options |
 | --standby fail | Standby camera, same choices (default `fail`, because a laptop has one webcam) |
 | --rf-taps file.txt | RF card numbers, one per line, used when both cameras failed |
 | --confirm 3 | Frames needed before marking |
@@ -270,6 +273,85 @@ Things to know:
 - SFace finds faces of one ethnic group more alike than faces of mixed groups. Many faces made at first were too close to each other and would have been refused as duplicates (similarity 0.55 or more). Faces were kept only if SFace saw them as clearly different people. The real system should be checked with real students of the college for the same effect before the face model is chosen (see the face model point in PTZ_Implementation.md).
 - The faces are generated. A few have small flaws of AI images (for example odd earrings or hair edges), and photo 3 can show a mirrored strip at a corner from the tilt. They do not affect the test.
 
+### 12.2 Tapo C200 Wi-Fi camera looking at the laptop screen
+
+This test uses a real camera and a real network stream, like the PTZ camera in a hall. The laptop screen plays the classroom: when the attendance session starts, the students' photos appear on the screen, a few at a time, like the PTZ camera stopping at its taught points. The Tapo C200 stands in front of the laptop and looks at the screen. APP 4 reads the camera picture over Wi-Fi (RTSP), recognises the faces and marks attendance.
+
+Three new parts (added 14 December 2026):
+
+| Part | What it does |
+|---|---|
+| APP 6 Camera alignment (`T1_Camera_Alignment.bat`) | Standalone. Shows full-screen alignment pictures on the laptop. It does NOT connect to the camera, so you aim the camera with the Tapo app on your phone |
+| Tapo stream check (`T2_Tapo_Stream_Check.bat`) | Shows the Tapo picture on the laptop with every face found, its size in pixels and, if APP 3 runs, who it is |
+| APP 7 Screen display (started by APP 4 with `--screen`) | Shows the session's students full-screen, 4 at a time, while APP 4 marks them from the camera picture |
+
+**Step 1. Camera account and settings (Tapo app, once).**
+
+1. In the Tapo app, open the camera, tap the gear (Settings), then **Advanced Settings**, then **Camera Account**. Make a user name and a password. This is a local account of the camera, not your TP-Link login. TP-Link explains it in its FAQ "How to View Tapo Camera on PC, NAS, or NVR Using RTSP/ONVIF" (https://www.tp-link.com/us/support/faq/2680/).
+2. Find the camera's IP address: Settings, then **Device Info** (or your Wi-Fi router's list of devices). Reserve that address in the router so that it does not change.
+3. In the Tapo app, switch **Privacy Mode** off and set **Night Vision** to off or auto. Infrared night vision gives a grey picture with a glare on the screen.
+4. The laptop and the camera must be on the same Wi-Fi network.
+
+**Step 2. Tell the demo about the camera (once).**
+
+1. In the `ptz_laptop_demo` folder, copy `tapo_camera_example.txt` to `tapo_camera.txt`.
+2. Open `tapo_camera.txt` with Notepad and fill in `TAPO_IP`, `TAPO_USER` and `TAPO_PASSWORD` (the camera account). Keep `TAPO_STREAM=stream1` (1920 x 1080).
+3. `tapo_camera.txt` holds the camera password. It is listed in `.gitignore`, so it is never put on GitHub. Do not send it to anyone.
+
+The demo builds the address `rtsp://<user>:<password>@<IP>:554/stream1` from this file. `stream2` (640 x 360) is faster but gives smaller faces.
+
+**Step 3. Aim the camera at the screen (APP 6, no camera connection).**
+
+1. Place the camera 40 to 70 cm in front of the laptop, at the height of the screen's centre, looking straight at it. Tilt the laptop screen so that it is upright.
+2. Double-click **T1_Camera_Alignment.bat**. The screen shows the first alignment picture. APP 6 never opens the camera, so the Tapo app can use it freely.
+3. On your phone, open the Tapo app and its live view. Use the pan and tilt arrows (and move the camera) until the alignment is good:
+   - all four green corner marks (TL, TR, BL, BR) are inside the phone picture, and the screen fills most of it
+   - the red centre cross is near the middle of the phone picture
+   - the screen looks like a rectangle, not a trapezium (camera straight in front, same height)
+   - no window or lamp is reflected on the screen (pictures 3 and 4, plain white and plain black, show reflections best)
+4. Keys: **SPACE** or **N** = next picture, **B** = previous, **H** = show or hide the help box (it hides itself after 10 seconds), **Q** or **Esc** = exit.
+
+| Picture | Use |
+|---|---|
+| 1 Taught point layout | The same 2 x 2 student photos that APP 7 shows during attendance. Each face should be sharp in the phone view |
+| 2 Alignment target | Border, corner marks, centre cross, thirds grid and a 5 % safe margin |
+| 3 Plain white | Shows dark reflections and how evenly the screen is lit |
+| 4 Plain black | Shows bright reflections (windows, lamps) |
+
+Screen tips: brightness about 70 to 80 %; switch off Night light and "content adaptive brightness"; stop the screen from turning off (Windows Settings, System, Power, Screen: Never) for the test. Close the Tapo app's live view when you finish aiming: the C200 serves only a few live streams at once.
+
+**Step 4. Check the stream (optional, recommended).**
+
+Double-click **T2_Tapo_Stream_Check.bat** while APP 6 still shows picture 1 (or start APP 6 again, then the check). The window shows the camera picture with a box round each face and its width in pixels: **green** 80 px or more (good), **yellow** 40 to 79 px (usable), **red** too small. If APP 3 is running, it also shows who each face is and the similarity. Press **Q** to close.
+
+**Step 5. Attendance from the laptop screen.**
+
+1. APP 3 must be running (**0_Start_Servers.bat**) and the students enrolled (simulation steps S1 to S3 with the 50 test students of 12.1).
+2. Double-click **T3_Tapo_Attendance_From_Screen.bat**. It does two things:
+   - APP 5 (central system) sends a session that starts now, subject SCRN104, with every student of `sim\college_students.csv`.
+   - APP 4 starts that session with the Tapo camera (`--source tapo`) and the screen display (`--screen`).
+3. APP 7 fills the screen. It shows a **home point** for 3 seconds while the camera settles, then the students 4 at a time (**round 1, scan**). A student turns **green (PRESENT)** on the screen as soon as APP 4 has marked them; when all 4 are marked, the next taught point comes after 1 second, otherwise after 6 seconds. **Round 2 (revisit)** shows only the students not yet marked. The bottom line shows the PRESENT count.
+4. After round 2 the screen closes and APP 4 ends the session: listed students who were never recognised become ABSENT. The console prints the full list and the pull API link. **Q** or **Esc** on the screen ends the session early, **P** pauses.
+5. Pull the result like any other session: **S8_Central_System_Pulls_Attendance.bat**, or `.venv\Scripts\python app5_central_system.py pull --session <session ID shown in the console>`.
+
+Options (add them after the .bat name, for example `T3_Tapo_Attendance_From_Screen.bat --absent 3 --others 2`):
+
+| Option | Meaning |
+|---|---|
+| --absent 3 | Leave 3 listed students off the screen; they must come out ABSENT |
+| --others 2 | Also show 2 people from `sim\people` who are not on the session list (enrolled ones come out NOT_IN_LIST, `UNKNOWN_*` strangers are never marked) |
+| --per-point 6 | Students per taught point (default 4, as in the PTZ concept). Fewer = bigger faces |
+| --point-sec 8 | Seconds per taught point (default 6) |
+| --rounds 1 | Scan only, no revisit (default 2) |
+| --photo 1 | Which photo of each student to show: `last` (default, photo 3, never used for enrolment), `first`, `1`, `2`, `3` |
+| --show-camera | Also show APP 4's camera window (useful with a second monitor) |
+| --source tapo2 | Use the camera's small stream2 (640 x 360) |
+| --source rtsp://... | Any other RTSP camera |
+
+If the camera cannot be reached, APP 4 says so and does NOT end the session (the students are not marked ABSENT); fix the camera and run T3 again. It does not switch to RF fallback in screen mode. Each T3 run sends a new session (ID `NOW-<date>-<time>-SCRN104`), so you can repeat it as often as you like.
+
+Test in the cloud (14 December 2026, no real Tapo): the laptop screen was played by a virtual 1920 x 1080 screen, and the Tapo by an RTSP server with camera account and password, streaming that screen through a "camera" that shows it smaller, slightly rotated, blurred and with noise (faces about 30 to 60 px wide). Result with the 50 enrolled test students and `--absent 3`: 47 of 47 students on the screen PRESENT, the 3 left off ABSENT, 0 wrong, session finished in 38 seconds. A wrong camera password was refused with a clear message and the session stayed open. Please run it on your laptop with the real C200.
+
 ## 13. Backups, corruption and misuse
 
 **Backups.** APP 3 writes an encrypted copy of its whole database (students, face templates, database images, sessions, attendance, audit log) at every start and within 30 seconds of any change to the face data. Each copy is checked for integrity before it is encrypted, written to every backup folder with a checksum, and the newest 14 are kept. In the demo the backup folder is `data\backup_disk` (it plays the second disk / backup NAS). To keep a second copy on a USB drive, set `BACKUP_DIR2` before starting APP 3, for example `set BACKUP_DIR2=E:\ptz_backup`. The key is `data\keys\backup.key`. In the real system the key is kept offline and split between our office and the college; without it the backups cannot be read, which is why a stolen backup does not expose any face.
@@ -331,6 +413,8 @@ The apps were tested end to end on a Linux test machine with the same packages (
 | Database deliberately damaged | APP 3 refused to start; restore skipped a damaged backup copy and restored the newest good one from the second folder; all 6 students and sessions back |
 | Audit log entry changed directly in the database | Detected: chain reported broken at that entry |
 | Recognition in single classroom pictures (one frame each) | 29 of 31 student faces recognised, 0 wrong matches, 5 of 5 strangers left unknown |
+| Laptop screen + RTSP camera stream (14 December 2026, 50 test students, `--absent 3`) | 47 of 47 shown students PRESENT, 3 ABSENT, 0 wrong, 38 seconds (Section 12.2) |
+| Wrong camera password | Refused by the camera (401); session left open, nobody marked ABSENT |
 
 The two single-frame misses were students recognised in other pictures and in the video, so they were still marked PRESENT. Not tested here: a real laptop webcam and real Windows. Please run Sections 7 and 10 on your laptop.
 
@@ -353,6 +437,8 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | BACKUP_KEEP | 14 | Encrypted copies kept in each folder |
 | COLLEGE_API_KEY / EDGE_PUSH_KEY | college-demo-key / ptz-demo-key | Keys of the central system and of the office PC |
 | EDGE_PORT / OFFICE_PORT | 8002 / 8001 | Ports of APP 3 / APP 2 |
+| TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT | from `tapo_camera.txt` / stream1 / 554 | Tapo C200 camera account and stream |
+| SCREEN_PER_POINT / SCREEN_POINT_SEC / SCREEN_ROUNDS | 4 / 6 / 2 | Screen display: students per taught point, seconds per point, rounds |
 
 ## 17. Troubleshooting
 
@@ -368,10 +454,15 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | A student is never recognised | Enrol again with more light and 5 good photos; sit closer; lower MATCH_THRESHOLD to 0.36 |
 | Two students mixed up | Raise MATCH_THRESHOLD to 0.45 and enrol again with better photos |
 | Port already in use | Another copy is running; close it, or set EDGE_PORT / OFFICE_PORT |
+| "Tapo camera not set up" | Copy tapo_camera_example.txt to tapo_camera.txt and fill it in (Section 12.2, step 2) |
+| "cannot open rtsp://***@..." | Check the IP address, the camera account (not the TP-Link login), that laptop and camera are on the same Wi-Fi, and that Privacy Mode is off. Close the Tapo app's live view and VLC |
+| Tapo picture late or jerky | Move the camera nearer the Wi-Fi router, or use `--source tapo2`. APP 4 always uses the newest picture, so a delay does not mark anyone wrongly |
+| Faces on the screen not recognised | Run T2: faces should be green (80 px or more). Bring the camera closer, use `--per-point 2`, remove reflections, set screen brightness 70 to 80 % |
+| The screen display does not cover the whole screen | Set Windows display scaling to 100 %, or press Win + Up on the APP 7 window |
 
 ## 18. What this demo does not do (compared with the real PTZ system)
 
-- It does not move a real PTZ camera or store taught points. The simulation video imitates the camera visiting taught points; the standby camera is a second source on the same laptop.
+- It does not move a real PTZ camera or store taught points. The simulation video imitates the camera visiting taught points; the standby camera is a second source on the same laptop. In the Tapo test (12.2) the camera stays still and the screen changes the students instead; the C200's own pan and tilt are used only for aiming, by hand in the Tapo app.
 - It reads RF cards typed on the keyboard or from a file, not from the hall's real RF readers, whose interface the college still has to confirm.
 - It has no liveness (anti-photo) check at enrolment and no Android kiosk app; APP 1 on the laptop plays the college phone.
 - Accounts and PINs are fixed demo values; the real system uses the college login with roles and OTP.
@@ -389,6 +480,11 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | Backup_Restore.bat | Lists, checks and restores the encrypted face database backups |
 | Reset_Demo_Data.bat | Deletes all demo data |
 | app1_face_capture.py ... app5_central_system.py | The five apps |
+| app6_camera_alignment.py, T1_Camera_Alignment.bat | APP 6 camera alignment (no camera connection) |
+| app7_screen_display.py | APP 7 students on the laptop screen (started by APP 4 `--screen`) |
+| T2_Tapo_Stream_Check.bat, tools\tapo_stream_check.py | Checks the Tapo stream and face sizes |
+| T3_Tapo_Attendance_From_Screen.bat | Attendance from the laptop screen with the Tapo camera |
+| tapo_camera_example.txt | Template for `tapo_camera.txt` (camera account; never committed) |
 | common\ | Shared settings, face engine (YuNet + SFace) and picture sources |
 | tools\make_simulation.py | Photo synthesis and central system files for the simulation |
 | test_students_50.zip | 50 synthetic test students, 3 photos each; unzip into `sim` to get `sim\people` (Section 12.1) |
@@ -397,3 +493,31 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | tests\check_scenes.py | Recognition check against sim\expected.txt |
 | models\ | The two face models (YuNet MIT, SFace Apache-2.0) |
 | data\ | Created when the apps run: Edge AI database, backups, backup key, office job log, unsent photos |
+
+## 20. Versions and git tags
+
+The GitHub repository is https://github.com/cstephenpaulraj/AttendanceSystem (branch `main`). These commits are the reference points of the laptop demo:
+
+| Commit | Tag (to create) | What it is |
+|---|---|---|
+| 9f8453b | 50_Person_Simulation | Baseline of the 50-person simulation: the demo with `test_students_50.zip` (50 synthetic students, 3 photos each), tested 50 of 50 enrolled, classroom pictures 36 of 36, PTZ video all 50 |
+| The commit that adds this section (14 December 2026) | none yet | Tapo C200 screen test: APP 6 camera alignment, APP 7 screen display, `--source tapo` and `--screen` in APP 4 (Section 12.2) |
+
+GitHub does not let Claude create tags in this repository, so the tag `50_Person_Simulation` is created by you, once. Either way works.
+
+**With Git for Windows** (https://git-scm.com/download/win). Your `C:\Users\cstep\dev\ptz_laptop_demo` folder is a plain copy without git, so clone the repository into a separate folder:
+
+```
+cd C:\Users\cstep\dev
+git clone https://github.com/cstephenpaulraj/AttendanceSystem.git AttendanceSystem_git
+cd AttendanceSystem_git
+git tag -a 50_Person_Simulation 9f8453b -m "50-person simulation baseline (test_students_50.zip)"
+git push origin 50_Person_Simulation
+```
+
+Git asks you to sign in to GitHub the first time. Check with `git show 50_Person_Simulation --stat`.
+
+**On the GitHub website.** Open the repository, then **Releases**, then **Draft a new release**. Under **Choose a tag** type `50_Person_Simulation` and pick **Create new tag on publish**. Set **Target** to commit `9f8453b` (Recent commits list). Title: "50-person simulation baseline". Click **Publish release**.
+
+To get the baseline later: `git checkout 50_Person_Simulation`, or on GitHub open **Tags**, then `50_Person_Simulation`, then **Download ZIP**.
+

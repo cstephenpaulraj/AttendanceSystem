@@ -14,6 +14,9 @@ The central system never receives photos or face codes, only attendance.
 Examples:
   python app5_central_system.py students --csv sim\\college_students.csv
   python app5_central_system.py sessions --csv sim\\timetable.csv            (date = today)
+  python app5_central_system.py now --subject SCRN104 --csv sim\\college_students.csv
+                                  (one session starting NOW in this hall with every student in the CSV:
+                                   used by the Tapo screen demo, T3_Tapo_Attendance_From_Screen.bat)
   python app5_central_system.py list
   python app5_central_system.py pull --session SIM-20261126-ANAT101 --csv anat.csv
   python app5_central_system.py pull --date 2026-11-26
@@ -59,6 +62,20 @@ def send_sessions(path, date):
     for res in call("POST", "/api/v1/sessions", json=sessions):
         print(f"  {res['session_id']:<28} {res['status']}" + (f", {res['students']} students" if "students" in res else ""))
     print(f"Sent {len(sessions)} session(s) for {date}.")
+
+
+def send_now(subject, students_csv, minutes, lecturer):
+    """One session that starts now, with every student of the college student list."""
+    with open(students_csv, newline="", encoding="utf-8") as f:
+        ids = [r["student_id"].strip() for r in csv.DictReader(f) if (r.get("student_id") or "").strip()]
+    t = dt.datetime.now()
+    sess = {"session_id": f"NOW-{t:%Y%m%d-%H%M%S}-{subject}", "subject_code": subject,
+            "subject_name": "Screen demo (Tapo camera looks at the laptop screen)", "lecturer_id": lecturer,
+            "lecturer_name": "Demo lecturer", "hall": config.HALL, "date": t.date().isoformat(),
+            "start_time": f"{t:%H:%M}", "end_time": f"{t + dt.timedelta(minutes=minutes):%H:%M}", "students": ids}
+    for res in call("POST", "/api/v1/sessions", json=[sess]):
+        print(f"Sent session {res['session_id']}: {res['status']}"
+              + (f", {res['students']} students" if "students" in res else ""))
 
 
 def show_list(date=None):
@@ -142,6 +159,11 @@ def main():
     p = sub.add_parser("sessions")
     p.add_argument("--csv", required=True)
     p.add_argument("--date", default=dt.date.today().isoformat())
+    p = sub.add_parser("now")
+    p.add_argument("--subject", default="SCRN104")
+    p.add_argument("--csv", default="sim/college_students.csv")
+    p.add_argument("--minutes", type=int, default=60)
+    p.add_argument("--lecturer", default="L01")
     p = sub.add_parser("list")
     p.add_argument("--date")
     p = sub.add_parser("pull")
@@ -154,6 +176,8 @@ def main():
         send_students(a.csv)
     elif a.cmd == "sessions":
         send_sessions(a.csv, a.date)
+    elif a.cmd == "now":
+        send_now(a.subject, a.csv, a.minutes, a.lecturer)
     elif a.cmd == "list":
         show_list(a.date)
     elif a.cmd == "pull":

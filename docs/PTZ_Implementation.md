@@ -1,6 +1,6 @@
 # PTZ Implementation: AI-Driven Classroom Attendance System (PTZ taught-point concept)
 
-Single source of truth for the PTZ concept. Kept up to date with every change. Last updated: 26 November 2026 (version 2).
+Single source of truth for the PTZ concept. Kept up to date with every change. Last updated: 14 December 2026 (version 2.4).
 
 This document covers the PTZ taught-point concept ONLY. It is kept separate from the fixed multi-camera BOM solution; the two will be compared later in a separate piece of work.
 
@@ -328,6 +328,21 @@ Tested end to end on a Linux test machine (OpenCV 4.14, FAISS 1.16, CPU) with 6 
 
 **Test data, 12 December 2026:** 50 synthetic test students (25 men, 25 women, Indian faces of about 24 years, made by an AI face generator, so no real people) with 3 photos each, in `sim\people` of the laptop demo (folders `S001_<Name>` to `S050_<Name>`; copy in the project files as `ptz_concept/laptop_demo/test_students_50.zip`). Full demo run with them: 50 of 50 enrolled, 36 of 36 faces recognised in the classroom pictures with 0 wrong, all 50 recognised from the PTZ video. Finding: SFace sees faces of one ethnic group as more alike, so near-duplicates had to be removed from the test set; the face model must be checked on real students of the college before it is chosen (point 9 below). Details: USER_GUIDE.md Section 12.1.
 
+**Tapo C200 screen test, 14 December 2026 (version 2.4):** a real Wi-Fi camera now tests the camera path. The laptop screen plays the classroom and a Tapo C200 (RTSP, camera account from the Tapo app) looks at it.
+
+| Part | What it does |
+|---|---|
+| APP 6 Camera alignment (`T1_Camera_Alignment.bat`) | Standalone; full-screen alignment pictures (taught point layout, corner marks and centre cross, plain white and black for reflections). It never connects to the camera: the user aims the C200 with the Tapo mobile app |
+| APP 7 Screen display | Started by APP 4 with `--screen` when the session starts. Shows the session's students (photo 3 of each, never used for enrolment) 4 at a time as taught points: home point, round 1 scan, round 2 revisit of unmarked students only, then the session ends. Marked students turn green on the screen |
+| APP 4 `--source tapo` | Reads the C200's RTSP stream (stream1 1920 x 1080 over TCP) in a background thread that always keeps the newest frame and reconnects after a Wi-Fi drop; password URL-encoded and never printed. If the camera cannot be reached in screen mode, the session stays open and nobody is marked ABSENT |
+| APP 5 `now` | Sends one session that starts now with every student (subject SCRN104), so the test can be repeated |
+| APP 3 | New internal endpoint GET /api/sessions/{id}/students (listed students, names and marks) for APP 7 |
+| `tools/tapo_stream_check.py` | Shows the camera picture with face sizes (80 px good, 40 px minimum) and identities |
+
+Cloud test (virtual 1920 x 1080 screen streamed through an RTSP server with a camera account, picture made smaller, rotated, blurred and noisy; faces about 30 to 60 px): 50 test students enrolled, 3 left off the screen: 47 of 47 PRESENT, 3 ABSENT, 0 wrong, 38 s. Wrong camera password refused; session left open. Not yet run with the real C200. The camera account (`tapo_camera.txt`) is kept out of git. Details: USER_GUIDE.md Section 12.2.
+
+**Git reference points:** commit `9f8453b` on `main` is the 50-person simulation baseline and should carry the tag `50_Person_Simulation`. GitHub refuses tag creation from Claude in this repository, so the user creates the tag (commands in USER_GUIDE.md Section 20: `git tag -a 50_Person_Simulation 9f8453b` then `git push origin 50_Person_Simulation`, or a GitHub release with a new tag on that commit).
+
 ## 13. Assumptions and open points
 
 | # | Point | Status |
@@ -348,6 +363,7 @@ Tested end to end on a Linux test machine (OpenCV 4.14, FAISS 1.16, CPU) with 6 
 | Date | Version | Change |
 |---|---|---|
 | 25 November 2026 | 1 | Concept, deck, four diagrams, laptop demo with four apps; tone removed; office enrolment path; face database only on the Edge AI |
+| 14 December 2026 | 2.4 | Tapo C200 screen test for the laptop demo: APP 6 camera alignment (no camera connection), APP 7 screen display of the session's students, APP 4 `--source tapo` (RTSP) and `--screen`, APP 5 `now`, APP 3 session students endpoint; commit 9f8453b recorded as the 50_Person_Simulation baseline (tag to be created by the user); user guide Sections 12.2 and 20 |
 | 12 December 2026 | 2.3 | 50 synthetic test students (3 photos each) for the laptop demo, checked with a full demo run; user guide Section 12.1 |
 | 26 November 2026 | 2.2 | Low-level design document for the four software products added; converter now treats a 403 refusal from the Edge AI as final |
 | 26 November 2026 | 2.1 | PDF versions of the four diagrams added; small layout fixes (box borders, enrolment diagram labels) |

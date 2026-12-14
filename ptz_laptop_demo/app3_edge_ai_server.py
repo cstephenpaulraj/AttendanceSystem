@@ -655,6 +655,20 @@ def start_local_session(req: LocalSessionRequest):
     return dict(session_row(sid))
 
 
+@app.get("/api/sessions/{session_id}/students",
+         summary="Students the central system listed for a session (for the laptop screen display, app 7)")
+def session_students(session_id: str):
+    session_row(session_id)
+    names = {r["student_id"]: r["name"] for r in db.q("SELECT student_id, name FROM college_students")}
+    names.update({r["student_id"]: r["name"] for r in db.q("SELECT student_id, name FROM students")})
+    marks = {r["student_id"]: r["status"] for r in db.q("SELECT student_id, status FROM session_attendance "
+                                                         "WHERE session_id=?", (session_id,))}
+    return [{"student_id": r["student_id"], "name": names.get(r["student_id"], ""),
+             "status": marks.get(r["student_id"])}
+            for r in db.q("SELECT student_id FROM session_students WHERE session_id=? ORDER BY student_id",
+                          (session_id,))]
+
+
 @app.post("/api/sessions/{session_id}/start")
 def start_session(session_id: str):
     s = session_row(session_id)

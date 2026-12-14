@@ -4,3 +4,4 @@ sim/
 __pycache__/
 *.pyc
 attendance_*.csv
+tapo_camera.txt

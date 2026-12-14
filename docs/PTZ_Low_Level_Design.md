@@ -1,6 +1,6 @@
 # PTZ Low-Level Design: the four software products
 
-AI-Driven Classroom Attendance System, PTZ taught-point concept. Version 1.0, 26 November 2026.
+AI-Driven Classroom Attendance System, PTZ taught-point concept. Version 1.1, 14 December 2026 (1.0: 26 November 2026; 1.1 adds the Tapo C200 screen test of the demo).
 
 This document gives the low-level design of the four software products of the PTZ concept. It follows [PTZ_Implementation.md](PTZ_Implementation.md) (the design) and the laptop demo in `ptz_laptop_demo/` (the reference implementation). For each product it gives the modules, data, interfaces, algorithms, states, error handling, configuration and tests. Where the production build differs from the demo, both are stated.
 
@@ -292,6 +292,7 @@ Attendance Engine (internal, Edge AI server only; production: local socket or lo
 | GET /api/sessions/current?hall= | | Running session, else the one on now, else the next one today; 404 if none |
 | POST /api/sessions/local | {class_name, hall, lecturer_id} | New LOCAL session; list = college students and enrolled students of the class |
 | POST /api/sessions/{id}/start | | SCHEDULED to RUNNING (409 if ENDED); returns the session and expected count |
+| GET /api/sessions/{id}/students | | Listed students [{student_id, name, status or null}] (demo: used by the screen display, APP 7) |
 | POST /api/sessions/{id}/mode | {mode, reason} | Mode stored and audited |
 | POST /api/identify | {embeddings[][]} | per face: {student_id, name, class_name, score} or student_id null |
 | POST /api/sessions/{id}/mark | {student_id, confidence} | {status PRESENT or NOT_IN_LIST, method FACE, new} |
@@ -392,7 +393,9 @@ Run each lecture session in each hall: drive the primary PTZ camera through its 
 |---|---|---|
 | Session picker | Session by ID, by subject, the current session of the hall, or a LOCAL session | `pick_session()` |
 | Scheduler | Starts each session at its start time plus a delay, or on the lecturer's Scan button (production) | (demo: started by hand) |
-| Camera driver layer | Interface: move_to(pan, tilt, zoom, focus), capture(), read_position(), health(); ONVIF and Matrix SDK drivers | `FrameSource` (webcam, photos, video, or "fail") |
+| Camera driver layer | Interface: move_to(pan, tilt, zoom, focus), capture(), read_position(), health(); ONVIF and Matrix SDK drivers | `FrameSource` (webcam, photos, video, "fail", or RTSP: `tapo`, `tapo2`, `rtsp://`) |
+| RTSP reader | Background thread reads the stream over TCP, keeps only the newest frame, reconnects up to 3 times, CameraFailure after 10 s without a new frame; password URL-encoded and masked in messages | `RtspReader` in `common/sources.py` |
+| Screen display (demo only) | Shows the session's students on the laptop screen as taught points (home, scan, revisit) for a camera looking at the screen; reads marks from `data/screen_status.json` written by the engine | `app7_screen_display.py`, `start_display()`, `write_screen_status()` |
 | Health and failover | Health check every 10 s; a move that does not reach its point; read failure: switch primary to standby to RF | `CameraFailure`, camera loop in `main()` |
 | Sequence engine | Home check, pass 1 over the taught points, revisit pass | (demo: video imitates taught points) |
 | Vision pipeline | Detect, size and score filter, align, embed, identify through S3 | inside `run_camera()` |
@@ -449,7 +452,7 @@ Red: unknown face. Yellow: identified, being confirmed (n of 3). Green: PRESENT.
 
 ### 6.8 Configuration and tests
 
-Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window. Production adds the camera list per hall, taught points, scan delay and revisit settings.
+Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window, and for the screen test --screen, --show-camera, --people, --photo, --per-point, --point-sec, --rounds, --absent, --others (camera account TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT in `tapo_camera.txt`, not in git). Production adds the camera list per hall, taught points, scan delay and revisit settings.
 
 | Test | Expected |
 |---|---|
@@ -458,6 +461,8 @@ Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCOR
 | Session 3, both "fail", RF taps file | mode RF_FALLBACK; 5 PRESENT (RF), 1 ABSENT; unknown card refused |
 | No webcam present | Both cameras fail; typed cards marked |
 | LOCAL session | origin LOCAL in the report |
+| Screen test: RTSP stream of the laptop screen, 50 enrolled, 3 left off the screen | 47 PRESENT, 3 ABSENT, 0 wrong (cloud test 14 December 2026: as expected, 38 s) |
+| Screen test with a wrong camera password | Camera refuses (401); session not ended, nobody ABSENT |
 
 ## 7. End-to-end sequences
 
@@ -484,7 +489,7 @@ Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCOR
 
 ## 8. Test harness: college central system simulator (`app5_central_system.py`)
 
-Not one of our products; it plays the college's system for tests. Commands: `students --csv` (PUT /api/v1/students), `sessions --csv [--date]` (POST /api/v1/sessions; `{date}` in session IDs is replaced), `list`, `pull --session | --date [--csv] [--json]`, and a menu. The simulation tool `tools/make_simulation.py` produces `college_students.csv`, `timetable.csv` (3 sessions) and `rf_taps.txt` for it.
+Not one of our products; it plays the college's system for tests. Commands: `students --csv` (PUT /api/v1/students), `sessions --csv [--date]` (POST /api/v1/sessions; `{date}` in session IDs is replaced), `now --subject --csv [--minutes] [--lecturer]` (one session starting now with every student of the CSV, ID `NOW-<date>-<time>-<subject>`), `list`, `pull --session | --date [--csv] [--json]`, and a menu. The simulation tool `tools/make_simulation.py` produces `college_students.csv`, `timetable.csv` (3 sessions) and `rf_taps.txt` for it.
 
 ## 9. Demo to production gaps
 
@@ -496,7 +501,7 @@ Not one of our products; it plays the college's system for tests. Commands: `stu
 | Face models | YuNet + SFace on CPU | Commercially licensed SCRFD / ArcFace class on GPU (TensorRT) |
 | Database | SQLite + FAISS | PostgreSQL 16 + pgvector, LUKS, RAID-1 |
 | Backups | Fernet files in two folders, key file beside the data | restic to NAS + offline drive, nightly + on change, split key, monthly restore drill |
-| Cameras | Webcam, photos or video; "fail" simulates failure | Matrix PTZ5040P via ONVIF / SDK, taught points, home check, revisit |
+| Cameras | Webcam, photos, video, or a Tapo C200 over RTSP looking at the laptop screen; "fail" simulates failure; camera aimed by hand with the alignment app | Matrix PTZ5040P via ONVIF / SDK, taught points, home check, revisit |
 | RF readers | Keyboard entry or file | Reader interface or the central system's RF log (to confirm with college IT) |
 | Scheduling | Started by hand | Timetable scheduler and the Scan button |
 | UI | Simple HTML pages | React web UI (teach studio, live monitor, review list, reports) |

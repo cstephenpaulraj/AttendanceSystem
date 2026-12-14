@@ -19,7 +19,13 @@ Sample photos / video:           python app4_attendance.py --source sim\\classro
 Standby camera:                  python app4_attendance.py --source fail --standby sim\\classroom.mp4
 Both cameras failed (RF):        python app4_attendance.py --source fail --standby fail
 Session not sent by the central system (flagged LOCAL): python app4_attendance.py --local-class MBBS1
+Tapo C200 looking at the laptop screen: python app4_attendance.py --subject SCRN104 --source tapo --screen
+   (--screen starts APP 7, which shows the session's students full-screen, a taught point at a time;
+    the session ends by itself after the scan and revisit rounds, or press Q / Esc on the screen)
 """
+import json
+import os
+import subprocess
 import argparse
 import sys
 import time
@@ -86,18 +92,47 @@ def pick_session(edge, args):
                 if s["subject_code"] == args.subject and s["state"] != "ENDED"]
         if not rows:
             sys.exit(f"No open {args.subject} session today in {args.hall}. Send the timetable with APP 5 first.")
-        return rows[-1]
+        return rows[0]          # the latest open one (sessions are listed newest first)
     try:
         return edge.call("GET", "/api/sessions/current", params={"hall": args.hall})
     except RuntimeError as exc:
         sys.exit(f"{exc}\nSend today's sessions with APP 5 (5_Central_System.bat), or use --local-class MBBS1.")
 
 
+def write_screen_status(state, session_id, ended=False):
+    """Tell APP 7 (screen display) who is marked, so it shows them green and skips them on the revisit."""
+    if not state.get("display"):
+        return
+    marked = {k: "PRESENT" for k in state["present"]}
+    marked.update({k: "NOT_IN_LIST" for k in state["extra"]})
+    path = config.SCREEN_STATUS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"session_id": session_id, "marked": marked, "ended": ended}), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def start_display(args, session_id):
+    """Start APP 7: the session's students full-screen on the laptop screen."""
+    cmd = [sys.executable, str(Path(__file__).with_name("app7_screen_display.py")), "--session", session_id,
+           "--people", args.people, "--photo", args.photo, "--per-point", str(args.per_point),
+           "--point-sec", str(args.point_sec), "--rounds", str(args.rounds),
+           "--absent", str(args.absent), "--others", str(args.others)]
+    print("Starting APP 7: the students are shown full-screen on the laptop screen for the camera.")
+    return subprocess.Popen(cmd)
+
+
 def run_camera(edge, engine, source, sess, args, state, camera_name):
     """Face attendance from one camera until Q / end of pictures. Raises CameraFailure if it breaks."""
     sid_session = sess["session_id"]
     t0, n_frames, fps = time.time(), 0, 0.0
+    if args.screen and state.get("display") is None:
+        write_screen_status({**state, "display": True}, sid_session)   # clear any older session's marks
+        state["display"] = start_display(args, sid_session)
     while True:
+        if state.get("display") is not None and state["display"].poll() is not None:
+            print("The screen display has finished (all taught points shown, or Q pressed).")
+            return
         frame, label = source.read()
         if frame is None:
             print("End of sample photos / video.")
@@ -134,6 +169,7 @@ def run_camera(edge, engine, source, sess, args, state, camera_name):
                         state["extra"][sid] = (r["name"], when)
                         colour, text = BLUE, f"{sid} {r['name']}  NOT IN LIST"
                     print(f"  {res['status']:<12} {sid}  {r['name']}  (score {r['score']:.2f})")
+                    write_screen_status(state, sid_session)
                 else:
                     colour, text = YELLOW, f"{sid} {r['name']} {state['hits'][sid]}/{args.confirm}"
             cv2.rectangle(frame, (x, y), (x + w, y + h), colour, 2)
@@ -188,7 +224,21 @@ def main():
                     help="frames a student must be recognised in before marking")
     ap.add_argument("--duration", type=float, default=0, help="end the session after N seconds (0 = press Q)")
     ap.add_argument("--no-window", action="store_true", help="run without a picture window")
+    scr = ap.add_argument_group("laptop screen display (Tapo camera looking at the screen)")
+    scr.add_argument("--screen", action="store_true",
+                     help="show the session's students full-screen (APP 7) while the camera looks at the screen")
+    scr.add_argument("--show-camera", action="store_true",
+                     help="with --screen: also show the camera picture window (useful on a second monitor)")
+    scr.add_argument("--people", default="sim/people", help="photo folders of the students (default sim\\people)")
+    scr.add_argument("--photo", default="last", help="which photo to show: last (default, not used in enrolment)")
+    scr.add_argument("--per-point", type=int, default=config.SCREEN_PER_POINT, help="students per taught point")
+    scr.add_argument("--point-sec", type=float, default=config.SCREEN_POINT_SEC, help="seconds per taught point")
+    scr.add_argument("--rounds", type=int, default=config.SCREEN_ROUNDS, help="1 = scan, 2 = scan + revisit")
+    scr.add_argument("--absent", type=int, default=0, help="leave N listed students off the screen (ABSENT)")
+    scr.add_argument("--others", type=int, default=0, help="also show N people not on the session list")
     args = ap.parse_args()
+    if args.screen and not args.show_camera:
+        args.no_window = True      # the screen is showing the students, not the camera picture
 
     edge = Edge(config.EDGE_URL)
     try:
@@ -225,10 +275,17 @@ def main():
                 run_camera(edge, engine, source, sess, args, state, camera_name)
                 done = True
                 break
+            except KeyboardInterrupt:
+                print("Ctrl+C: ending the session.")
+                done = True
+                break
             except CameraFailure as exc:
                 print(f"{camera_name} camera failed during the session: {exc}")
             finally:
                 source.release()
+        if not done and args.screen:
+            sys.exit("\nThe camera could not be used, so the session was NOT ended (it stays open; run this again "
+                     "after fixing the camera). Check tapo_camera.txt and run T2_Tapo_Stream_Check.bat.")
         if not done:
             edge.call("POST", f"/api/sessions/{sid_session}/mode",
                       json={"mode": "RF_FALLBACK", "reason": "primary and standby PTZ cameras failed"})
@@ -236,6 +293,12 @@ def main():
     finally:
         if not args.no_window:
             cv2.destroyAllWindows()
+        if state.get("display") is not None:
+            write_screen_status(state, sid_session, ended=True)
+            try:
+                state["display"].wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                state["display"].terminate()
 
     rep = edge.call("POST", f"/api/sessions/{sid_session}/end", json={"unknown_faces": state["unknown_max"]})
     print(f"\nSession {sid_session} ended ({rep['session']['mode']}).")

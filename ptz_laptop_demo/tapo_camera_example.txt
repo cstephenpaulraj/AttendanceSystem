@@ -1,0 +1,14 @@
+# Tapo C200 settings for the laptop demo.
+# 1. Copy this file to tapo_camera.txt (same folder) and fill in your values with Notepad.
+# 2. TAPO_USER / TAPO_PASSWORD are the CAMERA ACCOUNT made in the Tapo mobile app:
+#    camera > Settings (gear) > Advanced Settings > Camera Account.
+#    They are NOT your TP-Link cloud login.
+# 3. TAPO_IP: the camera's IP address (Tapo app: camera > Settings > Device Info), or the
+#    address your Wi-Fi router gave it. Reserve it in the router so it does not change.
+# tapo_camera.txt is listed in .gitignore and is never committed.
+TAPO_IP=192.168.1.50
+TAPO_USER=your_camera_account_user
+TAPO_PASSWORD=your_camera_account_password
+# stream1 = 1920x1080 (best for recognition), stream2 = 640x360 (faster, smaller faces)
+TAPO_STREAM=stream1
+TAPO_PORT=554

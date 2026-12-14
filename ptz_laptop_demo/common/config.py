@@ -82,3 +82,34 @@ MATCH_THRESHOLD = _env("MATCH_THRESHOLD", 0.40, float)      # SFace cosine; Open
 CONFIRM_FRAMES = _env("CONFIRM_FRAMES", 3, int)             # seen in N frames before marking present
 MIN_FACE_PX_ATTEND = _env("MIN_FACE_PX_ATTEND", 40, int)
 DETECTOR_SCORE = _env("DETECTOR_SCORE", 0.80, float)
+
+# ---- Tapo C200 Wi-Fi camera (RTSP) pointed at the laptop screen ----
+# The camera account (user name + password) is made in the Tapo mobile app:
+# camera > Settings > Advanced Settings > Camera Account. Put the values in tapo_camera.txt
+# (copy tapo_camera_example.txt). tapo_camera.txt is never committed to git.
+TAPO_FILE = BASE_DIR / "tapo_camera.txt"
+
+
+def _read_tapo_file(path):
+    out = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                out[k.strip().upper()] = v.strip()
+    return out
+
+
+_tapo = _read_tapo_file(TAPO_FILE)
+TAPO_IP = _env("TAPO_IP", _tapo.get("TAPO_IP", ""))
+TAPO_USER = _env("TAPO_USER", _tapo.get("TAPO_USER", ""))
+TAPO_PASSWORD = _env("TAPO_PASSWORD", _tapo.get("TAPO_PASSWORD", ""))
+TAPO_STREAM = _env("TAPO_STREAM", _tapo.get("TAPO_STREAM", "stream1"))   # stream1 = 1080p, stream2 = 360p
+TAPO_PORT = _env("TAPO_PORT", int(_tapo.get("TAPO_PORT", "554") or 554), int)
+
+# ---- Screen display (the laptop screen plays the classroom; the Tapo camera looks at it) ----
+SCREEN_STATUS_FILE = DATA_DIR / "screen_status.json"     # app 4 writes, app 7 reads (who is marked)
+SCREEN_PER_POINT = _env("SCREEN_PER_POINT", 4, int)       # students shown at once = one taught point
+SCREEN_POINT_SEC = _env("SCREEN_POINT_SEC", 6.0, float)   # seconds each taught point stays on screen
+SCREEN_ROUNDS = _env("SCREEN_ROUNDS", 2, int)             # scan + revisit pass, then the session ends
