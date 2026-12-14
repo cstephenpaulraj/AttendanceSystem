@@ -6,7 +6,8 @@ taught points. Each taught point is drawn as a classroom: the point's students (
 on the front bench, and a few other students of the session sit smaller in the two rows behind. No
 names are shown. The Tapo C200 looks at the screen; APP 4 recognises the faces from the camera picture
 and marks attendance. A small green dot (PRESENT) or blue dot (NOT IN LIST) appears on the bench in
-front of a student once APP 4 has marked them.
+front of a student once APP 4 has marked them, with the student's name above the dot for 2.5 s
+(on the bench, below the faces, so the name never hides a face from the camera).
 
 Background students are real students of the same session, so if APP 4 recognises one of them it is
 marked PRESENT (correct: they are in the hall, as a real PTZ camera also sees the rows behind a point).
@@ -81,6 +82,8 @@ def main():
     ap.add_argument("--others", type=int, default=0, help="also show N people who are not on the list")
     ap.add_argument("--background", type=int, default=config.SCREEN_BACKGROUND,
                     help="other students drawn smaller in the rows behind the bench (default 7, 0 = none)")
+    ap.add_argument("--name-sec", type=float, default=config.SCREEN_NAME_SEC,
+                    help="seconds a marked student's name stays above the green dot (default 2.5, 0 = never)")
     ap.add_argument("--seed", type=int, default=7, help="random choice of --absent / --others people")
     ap.add_argument("--status-file", default=str(config.SCREEN_STATUS_FILE))
     ap.add_argument("--width", type=int)
@@ -152,12 +155,19 @@ def main():
             scenes[key] = draw_classroom(size, [crops[k] for k in group], [crops[k] for k in back], seed=seed)
         return scenes[key]
 
+    first_seen = {}                     # when each student was first shown as marked (for the brief name)
+
     def frame(group, marked, header):
+        now = time.time()
+        for k in marked:
+            first_seen.setdefault(k, now)
+        names = [people[k]["name"] if k in marked and now - first_seen[k] <= args.name_sec else None
+                 for k in group]
         present = sum(1 for v in marked.values() if v == "PRESENT")
         extra = sum(1 for v in marked.values() if v == "NOT_IN_LIST")
         footer = (f"present {present}" + (f"/{expected}" if expected else "") +
                   (f"  not in list {extra}" if extra else "") + "   Q/Esc end   P pause")
-        return overlay_classroom(scene(group), len(group), [marked.get(k) for k in group], header, footer)
+        return overlay_classroom(scene(group), len(group), [marked.get(k) for k in group], header, footer, names)
 
     if args.save:
         out = Path(args.save)

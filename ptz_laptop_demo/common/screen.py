@@ -220,8 +220,10 @@ def draw_classroom(size, front, back, seed=0, header="", footer="", marks=None):
     return overlay_classroom(img, len(front), marks, header, footer)
 
 
-def overlay_classroom(img, n_front, marks=None, header="", footer=""):
-    """Status dots on the front bench and the small header / footer lines (on a copy of the scene)."""
+def overlay_classroom(img, n_front, marks=None, header="", footer="", names=None):
+    """Status dots on the front bench and the small header / footer lines (on a copy of the scene).
+    names = list (same order as front) of a name to show above the dot, or None. The name is written
+    on the bench, below the faces, so it never covers a face the camera still has to read."""
     img = img.copy()
     H, W = img.shape[:2]
     n = max(1, n_front)
@@ -230,6 +232,14 @@ def overlay_classroom(img, n_front, marks=None, header="", footer=""):
             cx = int(W * (0.5 + (i - (n - 1) / 2) * (0.84 / max(n, 4))))
             col = GREEN if m == "PRESENT" else BLUE
             cv2.circle(img, (cx, int(H * 0.905)), max(8, H // 90), col, -1)
+            name = (names or [None] * n)[i] if names and i < len(names) else None
+            if name:
+                sc = max(0.7, H / 1300)
+                (tw, th), _ = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, sc, 2)
+                y = int(H * 0.875)
+                cv2.rectangle(img, (cx - tw // 2 - 8, y - th - 8), (cx + tw // 2 + 8, y + 8), (25, 45, 25), -1)
+                text(img, name, (cx, y), scale=sc, colour=(120, 255, 120) if m == "PRESENT" else (255, 200, 120),
+                     thick=2, centre=True)
     sc = max(0.6, H / 1600)
     if header:
         text(img, header, (int(W * 0.02), int(H * 0.965)), scale=sc, colour=(235, 235, 235), thick=2)

@@ -114,6 +114,7 @@ SCREEN_PER_POINT = _env("SCREEN_PER_POINT", 4, int)       # students shown at on
 SCREEN_POINT_SEC = _env("SCREEN_POINT_SEC", 6.0, float)   # seconds each taught point stays on screen
 SCREEN_ROUNDS = _env("SCREEN_ROUNDS", 2, int)             # scan + revisit pass, then the session ends
 SCREEN_BACKGROUND = _env("SCREEN_BACKGROUND", 7, int)     # other students, smaller, in the rows behind
+SCREEN_NAME_SEC = _env("SCREEN_NAME_SEC", 2.5, float)     # a marked student's name shows this long
 
 
 def keep_console_running():

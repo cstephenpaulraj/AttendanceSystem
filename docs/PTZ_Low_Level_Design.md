@@ -452,7 +452,7 @@ Red: unknown face. Yellow: identified, being confirmed (n of 3). Green: PRESENT.
 
 ### 6.8 Configuration and tests
 
-Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window, and for the screen test --screen, --show-camera, --people, --photo, --per-point, --point-sec, --rounds, --absent, --others, --background (camera account TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT in `tapo_camera.txt`, not in git). Production adds the camera list per hall, taught points, scan delay and revisit settings.
+Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window, and for the screen test --screen, --show-camera, --people, --photo, --per-point, --point-sec, --rounds, --absent, --others, --background, --name-sec (camera account TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT in `tapo_camera.txt`, not in git). Production adds the camera list per hall, taught points, scan delay and revisit settings.
 
 | Test | Expected |
 |---|---|
