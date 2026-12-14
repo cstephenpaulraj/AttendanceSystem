@@ -133,6 +133,8 @@ The job list (`data\office_pc\jobs.json`) keeps names, staff, phone, times and r
 
 Open http://127.0.0.1:8002. The dashboard shows the lecture sessions (subject, lecturer, time, whether the central system sent them, state, camera mode, counts), every enrolled student with their database images, the supervising staff member and the phone, the time of the last encrypted backup and whether the audit log is intact. The database file is `data\edge_ai\edge_ai.db`.
 
+**Download the attendance as a CSV file (opens in Excel).** At the top of the dashboard, the box **Latest attendance session** shows the session that was started last, with a green **Download CSV** button, and a button for **all sessions of that day** in one file. Every row of the session table also has its own **Download CSV** button. The browser saves the file in your Downloads folder as `attendance_<session ID>.csv` (or `attendance_<date>.csv`). Columns: session_id, subject_code, date, hall, lecturer_id, student_id, name, status, method, in_session_list, time, override_reason. At the end of every session APP 4 also prints the download link. You can download while a session is still running too: students not seen yet show as NOT_YET_SEEN.
+
 APIs for the college central system (key `college-demo-key` in the `X-College-Key` header; open http://127.0.0.1:8002/docs and use **Try it out**):
 
 | Request | Does |
@@ -141,7 +143,8 @@ APIs for the college central system (key `college-demo-key` in the `X-College-Ke
 | POST /api/v1/sessions | Sends lecture sessions with their expected students |
 | GET /api/v1/sessions?date=2026-11-26 | Lists sessions with counts |
 | GET /api/v1/sessions/{session_id}/attendance | One session's attendance, at any time (during or after the session) |
-| GET /api/v1/sessions/{session_id}/attendance.csv?key=college-demo-key | The same as CSV |
+| GET /api/v1/sessions/{session_id}/attendance.csv?key=college-demo-key | The same as a CSV file download |
+| GET /api/v1/attendance.csv?date=2026-11-26&key=college-demo-key | Every session of a day as one CSV file download |
 | GET /api/v1/attendance?date=2026-11-26 | Every session of a day (also `&subject_code=` and `&hall=`) |
 
 Each record has `student_id`, `name`, `status`, `method`, `in_session_list`, `face_enrolled`, `time` and, if a lecturer changed it, `override` (by, reason, note, original status).
@@ -330,6 +333,7 @@ Double-click **T2_Tapo_Stream_Check.bat** while APP 6 still shows picture 1 (or 
 2. Double-click **T3_Tapo_Attendance_From_Screen.bat**. It does two things:
    - APP 5 (central system) sends a session that starts now, subject SCRN104, with every student of `sim\college_students.csv`.
    - APP 4 starts that session with the Tapo camera (`--source tapo`) and the screen display (`--screen`).
+   - At the end, download the result with the green **Download CSV** button on the APP 3 dashboard (http://127.0.0.1:8002), or open the CSV link that APP 4 prints.
 3. APP 7 fills the screen. It shows a **home point** (the classroom with the rows behind) for 3 seconds while the camera settles, then one taught point after another (**round 1, scan**). Each taught point is a classroom picture without names:
    - **front bench:** the taught point's 4 students sit side by side, with big faces, like the students a PTZ taught point is aimed at
    - **rows behind:** 7 other students of the same session, drawn smaller (3 in the middle row, 4 in the back row), like the people a real camera also sees behind its taught point

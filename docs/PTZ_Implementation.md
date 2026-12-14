@@ -1,6 +1,6 @@
 # PTZ Implementation: AI-Driven Classroom Attendance System (PTZ taught-point concept)
 
-Single source of truth for the PTZ concept. Kept up to date with every change. Last updated: 14 December 2026 (version 2.6).
+Single source of truth for the PTZ concept. Kept up to date with every change. Last updated: 14 December 2026 (version 2.7).
 
 This document covers the PTZ taught-point concept ONLY. It is kept separate from the fixed multi-camera BOM solution; the two will be compared later in a separate piece of work.
 
@@ -202,7 +202,8 @@ HTTPS (TLS 1.3) on the college LAN, with a college API key (or mutual TLS) agree
 | Central to Edge | POST /api/v1/sessions | Lecture sessions with their student lists |
 | Central from Edge | GET /api/v1/sessions?date=YYYY-MM-DD | Sessions with state, mode and counts |
 | Central from Edge | GET /api/v1/sessions/{session_id}/attendance | One session's attendance, at any time |
-| Central from Edge | GET /api/v1/sessions/{session_id}/attendance.csv | The same as CSV |
+| Central from Edge | GET /api/v1/sessions/{session_id}/attendance.csv | The same as a CSV file download (also a Download CSV button on the Edge AI dashboard) |
+| Central from Edge | GET /api/v1/attendance.csv?date= | Every session of a day as one CSV file download |
 | Central from Edge | GET /api/v1/attendance?date=&subject_code=&hall= | Many sessions at once |
 | Lecturer to Edge | POST /api/v1/sessions/{session_id}/override | Official duty override (also on the web page) |
 
@@ -363,6 +364,7 @@ Cloud test (virtual 1920 x 1080 screen streamed through an RTSP server with a ca
 | Date | Version | Change |
 |---|---|---|
 | 25 November 2026 | 1 | Concept, deck, four diagrams, laptop demo with four apps; tone removed; office enrolment path; face database only on the Edge AI |
+| 14 December 2026 | 2.7 | Attendance downloadable as CSV from the browser: Download CSV buttons on the Edge AI dashboard (latest session, each session, whole day), CSV served as a file download (Excel-ready UTF-8), APP 4 prints the link |
 | 14 December 2026 | 2.6 | Screen display: a marked student's name shows above the green dot on the bench for 2.5 s (`--name-sec`), below the faces; real C200 run 50 of 50 PRESENT |
 | 14 December 2026 | 2.5 | Laptop demo screen display shows each taught point as a classroom (4 students on the front bench, other students smaller behind, no names); Windows fixes for the status file and APP 3 console freeze |
 | 14 December 2026 | 2.4 | Tapo C200 screen test for the laptop demo: APP 6 camera alignment (no camera connection), APP 7 screen display of the session's students, APP 4 `--source tapo` (RTSP) and `--screen`, APP 5 `now`, APP 3 session students endpoint; commit 9f8453b recorded as the 50_Person_Simulation baseline (tag to be created by the user); user guide Sections 12.2 and 20 |

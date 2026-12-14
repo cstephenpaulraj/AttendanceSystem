@@ -337,7 +337,10 @@ def main():
     print(f"\nPRESENT {c['PRESENT']}   ABSENT {c['ABSENT']}   NOT_IN_LIST {c['NOT_IN_LIST']}   "
           f"unknown faces (most at once) {state['unknown_max']}\n"
           f"Lecturer override (official duty) open until {rep['override_open_until']}: {config.EDGE_URL}/lecturer\n"
-          f"Central system pull: {config.EDGE_URL}/api/v1/sessions/{sid_session}/attendance")
+          f"Central system pull: {config.EDGE_URL}/api/v1/sessions/{sid_session}/attendance\n"
+          f"Download CSV (open in the browser): {config.EDGE_URL}/api/v1/sessions/{sid_session}/attendance.csv"
+          f"?key={config.COLLEGE_API_KEY}\n"
+          f"  (or the green Download CSV button on the APP 3 dashboard {config.EDGE_URL})")
 
 
 if __name__ == "__main__":

@@ -237,7 +237,7 @@ Hold the only live face database; receive the student list and lecture sessions 
 | Face index | In-memory search index over ACTIVE students' templates; best score per student | `rebuild_index()`, `search()` (FAISS IndexFlatIP; production pgvector or FAISS on GPU) |
 | Enrolment API | Validates staff, device, college list, duplicate face, same face on re-enrolment; stores templates and database images | `enrol()` |
 | Student admin | List; two-person soft delete; restore | `students()`, `delete_student()`, `restore_student()` |
-| Central system API | Student list in; sessions in; sessions and attendance out (JSON, CSV) | `put_college_students()`, `post_sessions()`, `list_sessions_api()`, `get_session_attendance()`, `get_session_attendance_csv()`, `get_attendance()` |
+| Central system API | Student list in; sessions in; sessions and attendance out (JSON, CSV) | `put_college_students()`, `post_sessions()`, `list_sessions_api()`, `get_session_attendance()`, `get_session_attendance_csv()`, `get_day_attendance_csv()`, `get_attendance()`; dashboard Download CSV buttons |
 | Session manager | Current session for a hall; LOCAL sessions; start; mode changes; end (ABSENT fill) | `current_session()`, `start_local_session()`, `start_session()`, `set_mode()`, `end_session()` |
 | Marking | Identify faces; mark FACE; accept RF taps only in RF_FALLBACK; PRESENT vs NOT_IN_LIST | `identify()`, `_mark()`, `mark()`, `rf_tap()` |
 | Reports | Session report with counts, records, override details | `attendance_report()`, `list_sessions()` |
@@ -272,7 +272,8 @@ Central system (header `X-College-Key`; production: mutual TLS or OAuth client c
 | POST /api/v1/sessions | [{session_id, subject_code, subject_name, lecturer_id, lecturer_name, hall, date, start_time, end_time, students[]}] | per session: stored, or "not changed: session already RUNNING / ENDED" |
 | GET /api/v1/sessions | date, hall, state (all optional) | sessions with expected, present, on_duty, not_in_list |
 | GET /api/v1/sessions/{session_id}/attendance | | {session, override_open_until, counts, records[]} |
-| GET /api/v1/sessions/{session_id}/attendance.csv | key | CSV: session_id, subject_code, date, hall, lecturer_id, student_id, name, status, method, in_session_list, time, override_reason |
+| GET /api/v1/sessions/{session_id}/attendance.csv | key (query) or X-College-Key | CSV file download (Content-Disposition attachment, UTF-8 with BOM): session_id, subject_code, date, hall, lecturer_id, student_id, name, status, method, in_session_list, time, override_reason |
+| GET /api/v1/attendance.csv | date (required), key | All sessions of the day in one CSV file download, same columns |
 | GET /api/v1/attendance | date (required), subject_code, hall | list of session reports |
 
 Attendance record fields: student_id, name, status, method, in_session_list, face_enrolled, time, override {by, reason, note, original_status} or null.

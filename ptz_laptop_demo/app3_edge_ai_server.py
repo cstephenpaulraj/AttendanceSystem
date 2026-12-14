@@ -35,7 +35,7 @@ import numpy as np
 import uvicorn
 from cryptography.fernet import Fernet
 from fastapi import FastAPI, Form, Header, HTTPException, Query
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from common import config
@@ -563,7 +563,7 @@ def list_sessions(date=None, hall=None, state=None):
         if val:
             sql += f" AND {col}=?"
             args.append(val)
-    rows = db.q(sql + " ORDER BY date DESC, start_time DESC", args)
+    rows = db.q(sql + " ORDER BY date DESC, start_time DESC, received_at DESC", args)
     out = []
     for r in rows:
         c = {k: v for k, v in db.q("SELECT status, COUNT(*) FROM session_attendance WHERE session_id=? "
@@ -581,20 +581,39 @@ def get_session_attendance(session_id: str, x_college_key: str = Header(default=
     return attendance_report(session_id)
 
 
-@app.get("/api/v1/sessions/{session_id}/attendance.csv", response_class=PlainTextResponse)
-def get_session_attendance_csv(session_id: str, key: str = Query("", description="college API key")):
-    check_college(key)
-    rep = attendance_report(session_id)
+CSV_HEADER = ["session_id", "subject_code", "date", "hall", "lecturer_id", "student_id", "name", "status",
+              "method", "in_session_list", "time", "override_reason"]
+
+
+def csv_download(reports, filename):
+    """CSV file download (UTF-8 with BOM so that Excel shows it correctly)."""
     buf = io.StringIO()
     w = csv.writer(buf)
-    s = rep["session"]
-    w.writerow(["session_id", "subject_code", "date", "hall", "lecturer_id", "student_id", "name", "status",
-                "method", "in_session_list", "time", "override_reason"])
-    for r in rep["records"]:
-        w.writerow([s["session_id"], s["subject_code"], s["date"], s["hall"], s["lecturer_id"], r["student_id"],
-                    r["name"], r["status"], r["method"], r["in_session_list"], r["time"] or "",
-                    (r["override"] or {}).get("reason", "")])
-    return buf.getvalue()
+    w.writerow(CSV_HEADER)
+    for rep in reports:
+        s = rep["session"]
+        for r in rep["records"]:
+            w.writerow([s["session_id"], s["subject_code"], s["date"], s["hall"], s["lecturer_id"], r["student_id"],
+                        r["name"], r["status"], r["method"], r["in_session_list"], r["time"] or "",
+                        (r["override"] or {}).get("reason", "")])
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/v1/sessions/{session_id}/attendance.csv",
+         summary="Download one session's attendance as a CSV file (browser: ?key=college API key)")
+def get_session_attendance_csv(session_id: str, key: str = Query("", description="college API key"),
+                               x_college_key: str = Header(default="")):
+    check_college(key or x_college_key)
+    return csv_download([attendance_report(session_id)], f"attendance_{session_id}.csv")
+
+
+@app.get("/api/v1/attendance.csv", summary="Download the attendance of every session of a day as one CSV file")
+def get_day_attendance_csv(date: str = Query(..., description="YYYY-MM-DD"), key: str = Query(""),
+                           x_college_key: str = Header(default="")):
+    check_college(key or x_college_key)
+    return csv_download([attendance_report(s["session_id"]) for s in list_sessions(date=date)],
+                        f"attendance_{date}.csv")
 
 
 @app.get("/api/v1/attendance", summary="PULL API: attendance of many sessions by date / subject / hall")
@@ -862,8 +881,21 @@ def dashboard():
         f"<td>{e(s['date'])} {e(s['start_time'] or '')}-{e(s['end_time'] or '')}</td><td>{e(s['origin'])}</td>"
         f"<td>{e(s['state'])}</td><td>{e(s['mode'])}</td><td>{s['expected']}</td><td>{s['present']}</td>"
         f"<td>{s['on_duty']}</td><td>{s['not_in_list']}</td>"
-        f"<td><a href='/api/v1/sessions/{e(s['session_id'])}/attendance.csv?key={e(config.COLLEGE_API_KEY)}'>CSV</a></td></tr>"
+        f"<td><a class=btn href='/api/v1/sessions/{e(s['session_id'])}/attendance.csv?key={e(config.COLLEGE_API_KEY)}'>"
+        f"Download CSV</a></td></tr>"
         for s in sess) or "<tr><td colspan=12>No sessions yet. Send them with APP 5 (college central system).</td></tr>"
+    key = e(config.COLLEGE_API_KEY)
+    run = sorted((x for x in list_sessions() if x.get("started_at")), key=lambda x: x["started_at"], reverse=True)
+    if run or sess:
+        last = (run or sess)[0]          # the session that was started last (else the newest one)
+        latest = (f"<div class=latest><b>Latest attendance session:</b> {e(last['session_id'])} &middot; {e(last['subject_code'])} "
+                  f"&middot; {e(last['date'])} {e(last['start_time'] or '')} &middot; {e(last['state'])} &middot; "
+                  f"present {last['present']} of {last['expected']} &nbsp; "
+                  f"<a class='btn big' href='/api/v1/sessions/{e(last['session_id'])}/attendance.csv?key={key}'>"
+                  f"Download CSV</a> &nbsp; <a class=btn href='/api/v1/attendance.csv?date={e(last['date'])}&key={key}'>"
+                  f"All sessions of {e(last['date'])} (CSV)</a></div>")
+    else:
+        latest = ""
     ok, _ = db.audit_chain_ok()
     n_master = db.q("SELECT COUNT(*) n FROM college_students")[0]["n"]
     return f"""<!doctype html><html><head><meta charset=utf-8><meta http-equiv=refresh content=5>
@@ -871,7 +903,10 @@ def dashboard():
 body{{font-family:Arial,sans-serif;font-size:15px;margin:24px;background:#f5f7fa;color:#1b2430}}
 h1{{font-size:22px}} h2{{font-size:17px;margin-top:28px}} table{{border-collapse:collapse;background:#fff}}
 td,th{{border:1px solid #cfd6df;padding:6px 10px;text-align:left;vertical-align:middle}} th{{background:#e4eaf2}}
-img{{margin-right:4px;border-radius:4px}} .note{{color:#4a5868}} .bad{{color:#a23a10;font-weight:bold}}</style></head><body>
+img{{margin-right:4px;border-radius:4px}}
+.btn{{display:inline-block;white-space:nowrap;background:#1f6fb2;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none}}
+.btn.big{{font-size:16px;padding:7px 14px;background:#1d8a3a}}
+.latest{{background:#fff;border:1px solid #cfd6df;padding:12px;margin:14px 0}} .note{{color:#4a5868}} .bad{{color:#a23a10;font-weight:bold}}</style></head><body>
 <h1>APP 3 &middot; Edge AI service (face database lives only here)</h1>
 <p class=note>Enrolled students: {len(studs)} &middot; face templates: {db.index.ntotal if db.index is not None else 0}
 &middot; college student list: {n_master} &middot; database: {e(str(DB_PATH))} &middot; page refreshes every 5 s</p>
@@ -880,9 +915,10 @@ img{{margin-right:4px;border-radius:4px}} .note{{color:#4a5868}} .bad{{color:#a2
 &middot; audit log chain: {'<b>intact</b>' if ok else '<span class=bad>BROKEN - investigate</span>'}
 &middot; <a href=/api/admin/backups>backups</a> &middot; <a href=/api/admin/audit>audit log</a></p>
 <p><a href=/lecturer>Lecturer override page</a> &middot; <a href=/docs>API documentation</a></p>
+{latest}
 <h2>Lecture sessions (latest 12)</h2>
 <table><tr><th>Session</th><th>Subject</th><th>Lecturer</th><th>Time</th><th>From</th><th>State</th><th>Mode</th>
-<th>Expected</th><th>Present</th><th>On duty</th><th>Not in list</th><th>Pull</th></tr>{sesrows}</table>
+<th>Expected</th><th>Present</th><th>On duty</th><th>Not in list</th><th>Attendance</th></tr>{sesrows}</table>
 <h2>Enrolled students and their database images (112 x 112)</h2>
 <table><tr><th>ID</th><th>Name</th><th>Class</th><th>Database images</th><th>Enrolled</th><th>Supervised by</th>
 <th>Device</th></tr>{srows}</table>
