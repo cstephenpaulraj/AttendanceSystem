@@ -213,7 +213,7 @@ To start again from an empty database, close APP 2 and APP 3 and run **Reset_Dem
 
 ### 12.1 Ready-made test students: 50 synthetic faces
 
-For a bigger test than a handful of volunteers, there is a set of 50 test students in `sim\people` (added 12 December 2026). A copy is in the project files as `ptz_concept/laptop_demo/test_students_50.zip`. Unzip it into the demo folder to get `sim\people` back.
+For a bigger test than a handful of volunteers, there is a set of 50 test students in `sim\people` (added 12 December 2026). The set is kept in this folder as `test_students_50.zip` (also in the project files under `ptz_concept/laptop_demo/`). To get `sim\people` back, unzip it into the `sim` folder, so that the student folders end up directly in `sim\people`.
 
 - **No real people.** Every face was made by an AI face generator (StyleGAN2, trained on the public FFHQ face set) and belongs to nobody. No consent is needed. Use them for testing and demonstrations only (the generator was trained on a face set licensed for non-commercial use).
 - **50 students:** 25 men (S001 to S025) and 25 women (S026 to S050), Indian faces of about 24 years. The names are made up.
@@ -391,7 +391,7 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | app1_face_capture.py ... app5_central_system.py | The five apps |
 | common\ | Shared settings, face engine (YuNet + SFace) and picture sources |
 | tools\make_simulation.py | Photo synthesis and central system files for the simulation |
-| sim\people\ | 50 synthetic test students, 3 photos each (Section 12.1; not in the repository, copy in the project files as test_students_50.zip) |
+| test_students_50.zip | 50 synthetic test students, 3 photos each; unzip into `sim` to get `sim\people` (Section 12.1) |
 | tools\restore_backup.py | Backup check and restore |
 | tools\download_models.py | Checks and, if needed, downloads the face models |
 | tests\check_scenes.py | Recognition check against sim\expected.txt |
