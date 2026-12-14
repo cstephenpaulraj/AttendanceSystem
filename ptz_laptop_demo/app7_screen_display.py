@@ -2,9 +2,16 @@
 
 When an attendance session starts, APP 4 starts this app (app4_attendance.py --screen). It shows the
 session's students full-screen on the laptop, a few at a time, like the PTZ camera stopping at its
-taught points. The Tapo C200 looks at the screen; APP 4 recognises the faces from the camera picture
-and marks attendance. A student turns GREEN (PRESENT) or BLUE (NOT IN LIST) on the screen once APP 4
-has marked them.
+taught points. Each taught point is drawn as a classroom: the point's students (4) sit side by side
+on the front bench, and a few other students of the session sit smaller in the two rows behind. No
+names are shown. The Tapo C200 looks at the screen; APP 4 recognises the faces from the camera picture
+and marks attendance. A small green dot (PRESENT) or blue dot (NOT IN LIST) appears on the bench in
+front of a student once APP 4 has marked them.
+
+Background students are real students of the same session, so if APP 4 recognises one of them it is
+marked PRESENT (correct: they are in the hall, as a real PTZ camera also sees the rows behind a point).
+Their faces are small, so they may or may not be recognised; every student still gets a front-bench
+turn. Students left off with --absent never appear, not even in the background.
 
   * home point       a start screen with the session (3 s) while the camera settles
   * round 1 (scan)   every student shown, SCREEN_PER_POINT (4) at a time, SCREEN_POINT_SEC (6 s) each
@@ -34,7 +41,8 @@ import cv2
 import requests
 
 from common import config
-from common.screen import draw_point, load_people, open_fullscreen, screen_size
+from common.face_engine import FaceEngine
+from common.screen import draw_classroom, head_crop, load_people, open_fullscreen, overlay_classroom, screen_size
 
 WIN = "APP 7 - Students on the laptop screen"
 
@@ -71,6 +79,8 @@ def main():
     ap.add_argument("--rounds", type=int, default=config.SCREEN_ROUNDS, help="1 = scan only, 2 = scan + revisit")
     ap.add_argument("--absent", type=int, default=0, help="leave N listed students off the screen")
     ap.add_argument("--others", type=int, default=0, help="also show N people who are not on the list")
+    ap.add_argument("--background", type=int, default=config.SCREEN_BACKGROUND,
+                    help="other students drawn smaller in the rows behind the bench (default 7, 0 = none)")
     ap.add_argument("--seed", type=int, default=7, help="random choice of --absent / --others people")
     ap.add_argument("--status-file", default=str(config.SCREEN_STATUS_FILE))
     ap.add_argument("--width", type=int)
@@ -84,7 +94,6 @@ def main():
     title, expected = "All people in " + args.people, None
     if args.all:
         listed = [k for k, p in people.items() if not p["stranger"]]
-        names = {k: people[k]["name"] for k in listed}
         session_id = None
     else:
         if not args.session:
@@ -96,7 +105,6 @@ def main():
             sys.exit(f"Cannot get the session's students from the Edge AI ({config.EDGE_URL}): {exc}")
         rows = r.json()
         listed = [row["student_id"] for row in rows]
-        names = {row["student_id"]: row["name"] for row in rows}
         session_id = args.session
         title, expected = f"Session {session_id}", len(listed)
     missing = [s for s in listed if s not in people]
@@ -117,28 +125,45 @@ def main():
         print(f"Not on the session list, shown too: {', '.join(others)}")
 
     size = (args.width, args.height) if args.width and args.height else screen_size()
-    photos = {k: cv2.imread(str(people[k]["photo"])) for k in shown}
+    detector = FaceEngine(need_recogniser=False, score_threshold=0.6)
+    crops = {}
+    for k in shown:
+        c = head_crop(cv2.imread(str(people[k]["photo"])), detector)
+        if c is None:
+            print(f"Cannot read the photo of {k}: {people[k]['photo']}")
+        else:
+            crops[k] = c
+    shown = [k for k in shown if k in crops]
+    # background students: other students of the session (never the ones left off as ABSENT, never strangers)
+    bg_pool = [k for k in shown if not people[k]["stranger"] and k not in others]
     n_points = (len(shown) + args.per_point - 1) // args.per_point
     print(f"APP 7: {len(shown)} people on a {size[0]} x {size[1]} screen, {args.per_point} per taught point "
           f"({n_points} points), {args.point_sec:.0f} s each, {args.rounds} round(s).")
 
-    def caption(k):
-        p = people[k]
-        return f"{p['label'].split('_')[0]}  {names.get(k) or p['name']}"[:34]
+    scenes = {}
+
+    def scene(group):
+        """The classroom picture of one taught point (made once, then reused)."""
+        key = tuple(group)
+        if key not in scenes:
+            seed = sum(ord(ch) for ch in "".join(group)) + len(scenes)
+            pool = [k for k in bg_pool if k not in group]
+            back = random.Random(seed).sample(pool, min(args.background, len(pool)))
+            scenes[key] = draw_classroom(size, [crops[k] for k in group], [crops[k] for k in back], seed=seed)
+        return scenes[key]
 
     def frame(group, marked, header):
-        cells = [(photos[k], caption(k), marked.get(k)) for k in group]
         present = sum(1 for v in marked.values() if v == "PRESENT")
         extra = sum(1 for v in marked.values() if v == "NOT_IN_LIST")
-        footer = (f"PRESENT {present}" + (f" / {expected}" if expected else "") +
-                  f"    NOT IN LIST {extra}    Q / Esc = end session    P = pause")
-        return draw_point(size, cells, header=header, footer=footer)
+        footer = (f"present {present}" + (f"/{expected}" if expected else "") +
+                  (f"  not in list {extra}" if extra else "") + "   Q/Esc end   P pause")
+        return overlay_classroom(scene(group), len(group), [marked.get(k) for k in group], header, footer)
 
     if args.save:
         out = Path(args.save)
         out.mkdir(parents=True, exist_ok=True)
         for i, group in enumerate(chunks(shown, args.per_point), 1):
-            cv2.imwrite(str(out / f"point_{i:02d}.png"), frame(group, {}, f"{title}   taught point {i}/{n_points}"))
+            cv2.imwrite(str(out / f"point_{i:02d}.png"), frame(group, {}, f"taught point {i}/{n_points}"))
         (out / "shown.txt").write_text("\n".join(shown) + "\n")
         print(f"Saved {n_points} taught points in {out}")
         return
@@ -168,7 +193,7 @@ def main():
             if time.time() >= t_end:
                 return True
 
-    home = f"HOME POINT  -  {title}"
+    home = f"home point - {title}"
     if not show_for(3, lambda m: frame([], m, home + "   starting, camera settling ...")):
         return
     for rnd_no in range(1, args.rounds + 1):
@@ -179,11 +204,11 @@ def main():
         groups = chunks(todo, args.per_point)
         for i, group in enumerate(groups, 1):
             name = "scan" if rnd_no == 1 else "revisit"
-            hdr = f"{title}   round {rnd_no}/{args.rounds} ({name})   taught point {i}/{len(groups)}"
+            hdr = f"taught point {i}/{len(groups)}   round {rnd_no}/{args.rounds} ({name})"
             if not show_for(args.point_sec, lambda m, g=group, h=hdr: frame(g, m, h), stop_when_marked=group):
                 cv2.destroyAllWindows()
                 return
-    show_for(2, lambda m: frame([], m, f"{title}   scan finished, session ending ..."))
+    show_for(2, lambda m: frame([], m, "scan finished, session ending ..."))
     cv2.destroyAllWindows()
 
 

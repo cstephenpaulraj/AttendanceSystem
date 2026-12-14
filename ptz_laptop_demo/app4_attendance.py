@@ -137,7 +137,7 @@ def start_display(args, session_id):
     cmd = [sys.executable, str(Path(__file__).with_name("app7_screen_display.py")), "--session", session_id,
            "--people", args.people, "--photo", args.photo, "--per-point", str(args.per_point),
            "--point-sec", str(args.point_sec), "--rounds", str(args.rounds),
-           "--absent", str(args.absent), "--others", str(args.others)]
+           "--absent", str(args.absent), "--others", str(args.others), "--background", str(args.background)]
     print("Starting APP 7: the students are shown full-screen on the laptop screen for the camera.")
     return subprocess.Popen(cmd)
 
@@ -256,6 +256,8 @@ def main():
     scr.add_argument("--rounds", type=int, default=config.SCREEN_ROUNDS, help="1 = scan, 2 = scan + revisit")
     scr.add_argument("--absent", type=int, default=0, help="leave N listed students off the screen (ABSENT)")
     scr.add_argument("--others", type=int, default=0, help="also show N people not on the session list")
+    scr.add_argument("--background", type=int, default=config.SCREEN_BACKGROUND,
+                     help="other students drawn smaller in the rows behind the front bench (0 = none)")
     args = ap.parse_args()
     if args.screen and not args.show_camera:
         args.no_window = True      # the screen is showing the students, not the camera picture

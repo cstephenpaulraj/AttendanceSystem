@@ -283,7 +283,7 @@ Three new parts (added 14 December 2026):
 |---|---|
 | APP 6 Camera alignment (`T1_Camera_Alignment.bat`) | Standalone. Shows full-screen alignment pictures on the laptop. It does NOT connect to the camera, so you aim the camera with the Tapo app on your phone |
 | Tapo stream check (`T2_Tapo_Stream_Check.bat`) | Shows the Tapo picture on the laptop with every face found, its size in pixels and, if APP 3 runs, who it is |
-| APP 7 Screen display (started by APP 4 with `--screen`) | Shows the session's students full-screen, 4 at a time, while APP 4 marks them from the camera picture |
+| APP 7 Screen display (started by APP 4 with `--screen`) | Shows each taught point full-screen as a classroom: 4 students on the front bench, other students smaller in the rows behind, no names. APP 4 marks them from the camera picture |
 
 **Step 1. Camera account and settings (Tapo app, once).**
 
@@ -313,7 +313,7 @@ The demo builds the address `rtsp://<user>:<password>@<IP>:554/stream1` from thi
 
 | Picture | Use |
 |---|---|
-| 1 Taught point layout | The same 2 x 2 student photos that APP 7 shows during attendance. Each face should be sharp in the phone view |
+| 1 Classroom layout | The same classroom picture that APP 7 shows during attendance (4 students on the front bench, smaller students behind). The front-bench faces should be sharp in the phone view |
 | 2 Alignment target | Border, corner marks, centre cross, thirds grid and a 5 % safe margin |
 | 3 Plain white | Shows dark reflections and how evenly the screen is lit |
 | 4 Plain black | Shows bright reflections (windows, lamps) |
@@ -330,7 +330,13 @@ Double-click **T2_Tapo_Stream_Check.bat** while APP 6 still shows picture 1 (or 
 2. Double-click **T3_Tapo_Attendance_From_Screen.bat**. It does two things:
    - APP 5 (central system) sends a session that starts now, subject SCRN104, with every student of `sim\college_students.csv`.
    - APP 4 starts that session with the Tapo camera (`--source tapo`) and the screen display (`--screen`).
-3. APP 7 fills the screen. It shows a **home point** for 3 seconds while the camera settles, then the students 4 at a time (**round 1, scan**). A student turns **green (PRESENT)** on the screen as soon as APP 4 has marked them; when all 4 are marked, the next taught point comes after 1 second, otherwise after 6 seconds. **Round 2 (revisit)** shows only the students not yet marked. The bottom line shows the PRESENT count.
+3. APP 7 fills the screen. It shows a **home point** (the classroom with the rows behind) for 3 seconds while the camera settles, then one taught point after another (**round 1, scan**). Each taught point is a classroom picture without names:
+   - **front bench:** the taught point's 4 students sit side by side, with big faces, like the students a PTZ taught point is aimed at
+   - **rows behind:** 7 other students of the same session, drawn smaller (3 in the middle row, 4 in the back row), like the people a real camera also sees behind its taught point
+
+   When APP 4 has marked a front-bench student, a small **green dot** appears on the bench in front of them (blue = NOT IN LIST). When all 4 are marked, the next taught point comes after 1 second, otherwise after 6 seconds. **Round 2 (revisit)** puts only the students not yet marked on the front bench. The bottom line shows the taught point and the PRESENT count.
+
+   How the students behind count: they are real students of the same session, so if APP 4 recognises one of them, that student is marked PRESENT. That is correct, because they are in the hall, and a real PTZ camera also sees the rows behind its point. Their faces are small, so they may or may not be recognised; either way every student still gets a turn on the front bench. Students left off with `--absent` never appear, not even behind, and `--others` people appear only on the front bench.
 4. After round 2 the screen closes and APP 4 ends the session: listed students who were never recognised become ABSENT. The console prints the full list and the pull API link. **Q** or **Esc** on the screen ends the session early, **P** pauses.
 5. Pull the result like any other session: **S8_Central_System_Pulls_Attendance.bat**, or `.venv\Scripts\python app5_central_system.py pull --session <session ID shown in the console>`.
 
@@ -340,7 +346,8 @@ Options (add them after the .bat name, for example `T3_Tapo_Attendance_From_Scre
 |---|---|
 | --absent 3 | Leave 3 listed students off the screen; they must come out ABSENT |
 | --others 2 | Also show 2 people from `sim\people` who are not on the session list (enrolled ones come out NOT_IN_LIST, `UNKNOWN_*` strangers are never marked) |
-| --per-point 6 | Students per taught point (default 4, as in the PTZ concept). Fewer = bigger faces |
+| --per-point 6 | Students on the front bench per taught point (default 4, as in the PTZ concept). Fewer = bigger faces |
+| --background 0 | Students drawn in the rows behind (default 7; 0 = empty rows) |
 | --point-sec 8 | Seconds per taught point (default 6) |
 | --rounds 1 | Scan only, no revisit (default 2) |
 | --photo 1 | Which photo of each student to show: `last` (default, photo 3, never used for enrolment), `first`, `1`, `2`, `3` |
@@ -350,7 +357,7 @@ Options (add them after the .bat name, for example `T3_Tapo_Attendance_From_Scre
 
 If the camera cannot be reached, APP 4 says so and does NOT end the session (the students are not marked ABSENT); fix the camera and run T3 again. It does not switch to RF fallback in screen mode. Each T3 run sends a new session (ID `NOW-<date>-<time>-SCRN104`), so you can repeat it as often as you like.
 
-Test in the cloud (14 December 2026, no real Tapo): the laptop screen was played by a virtual 1920 x 1080 screen, and the Tapo by an RTSP server with camera account and password, streaming that screen through a "camera" that shows it smaller, slightly rotated, blurred and with noise (faces about 30 to 60 px wide). Result with the 50 enrolled test students and `--absent 3`: 47 of 47 students on the screen PRESENT, the 3 left off ABSENT, 0 wrong, session finished in 38 seconds. A wrong camera password was refused with a clear message and the session stayed open. Please run it on your laptop with the real C200.
+Test in the cloud (14 December 2026, no real Tapo): the laptop screen was played by a virtual 1920 x 1080 screen, and the Tapo by an RTSP server with camera account and password, streaming that screen through a "camera" that shows it smaller, slightly rotated, blurred and with noise (faces about 30 to 60 px wide). Result with the 50 enrolled test students and `--absent 3`: 47 of 47 students on the screen PRESENT, the 3 left off ABSENT, 0 wrong, session finished in 38 seconds. Repeated with the classroom pictures (front bench and rows behind): again 47 of 47 PRESENT, 3 ABSENT, 0 wrong, 43 seconds; more than half of the students were already recognised in a row behind before their turn on the front bench. A wrong camera password was refused with a clear message and the session stayed open. Please run it on your laptop with the real C200.
 
 ## 13. Backups, corruption and misuse
 
@@ -413,7 +420,7 @@ The apps were tested end to end on a Linux test machine with the same packages (
 | Database deliberately damaged | APP 3 refused to start; restore skipped a damaged backup copy and restored the newest good one from the second folder; all 6 students and sessions back |
 | Audit log entry changed directly in the database | Detected: chain reported broken at that entry |
 | Recognition in single classroom pictures (one frame each) | 29 of 31 student faces recognised, 0 wrong matches, 5 of 5 strangers left unknown |
-| Laptop screen + RTSP camera stream (14 December 2026, 50 test students, `--absent 3`) | 47 of 47 shown students PRESENT, 3 ABSENT, 0 wrong, 38 seconds (Section 12.2) |
+| Laptop screen + RTSP camera stream (14 December 2026, 50 test students, `--absent 3`) | 47 of 47 shown students PRESENT, 3 ABSENT, 0 wrong, 38 seconds; with the classroom pictures 47 of 47, 3 ABSENT, 0 wrong, 43 seconds (Section 12.2) |
 | Wrong camera password | Refused by the camera (401); session left open, nobody marked ABSENT |
 
 The two single-frame misses were students recognised in other pictures and in the video, so they were still marked PRESENT. Not tested here: a real laptop webcam and real Windows. Please run Sections 7 and 10 on your laptop.
@@ -438,7 +445,7 @@ Settings are in `common\config.py`. You can also set them for one run in a Comma
 | COLLEGE_API_KEY / EDGE_PUSH_KEY | college-demo-key / ptz-demo-key | Keys of the central system and of the office PC |
 | EDGE_PORT / OFFICE_PORT | 8002 / 8001 | Ports of APP 3 / APP 2 |
 | TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT | from `tapo_camera.txt` / stream1 / 554 | Tapo C200 camera account and stream |
-| SCREEN_PER_POINT / SCREEN_POINT_SEC / SCREEN_ROUNDS | 4 / 6 / 2 | Screen display: students per taught point, seconds per point, rounds |
+| SCREEN_PER_POINT / SCREEN_POINT_SEC / SCREEN_ROUNDS / SCREEN_BACKGROUND | 4 / 6 / 2 / 7 | Screen display: front-bench students per taught point, seconds per point, rounds, students in the rows behind |
 
 ## 17. Troubleshooting
 

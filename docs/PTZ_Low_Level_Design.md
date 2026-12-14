@@ -395,7 +395,7 @@ Run each lecture session in each hall: drive the primary PTZ camera through its 
 | Scheduler | Starts each session at its start time plus a delay, or on the lecturer's Scan button (production) | (demo: started by hand) |
 | Camera driver layer | Interface: move_to(pan, tilt, zoom, focus), capture(), read_position(), health(); ONVIF and Matrix SDK drivers | `FrameSource` (webcam, photos, video, "fail", or RTSP: `tapo`, `tapo2`, `rtsp://`) |
 | RTSP reader | Background thread reads the stream over TCP, keeps only the newest frame, reconnects up to 3 times, CameraFailure after 10 s without a new frame; password URL-encoded and masked in messages | `RtspReader` in `common/sources.py` |
-| Screen display (demo only) | Shows the session's students on the laptop screen as taught points (home, scan, revisit) for a camera looking at the screen; reads marks from `data/screen_status.json` written by the engine | `app7_screen_display.py`, `start_display()`, `write_screen_status()` |
+| Screen display (demo only) | Shows the session's students on the laptop screen as taught points (home, scan, revisit), each drawn as a classroom (front bench of 4, 7 smaller students behind, no names), for a camera looking at the screen; reads marks from `data/screen_status.json` written by the engine | `app7_screen_display.py`, `start_display()`, `write_screen_status()` |
 | Health and failover | Health check every 10 s; a move that does not reach its point; read failure: switch primary to standby to RF | `CameraFailure`, camera loop in `main()` |
 | Sequence engine | Home check, pass 1 over the taught points, revisit pass | (demo: video imitates taught points) |
 | Vision pipeline | Detect, size and score filter, align, embed, identify through S3 | inside `run_camera()` |
@@ -452,7 +452,7 @@ Red: unknown face. Yellow: identified, being confirmed (n of 3). Green: PRESENT.
 
 ### 6.8 Configuration and tests
 
-Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window, and for the screen test --screen, --show-camera, --people, --photo, --per-point, --point-sec, --rounds, --absent, --others (camera account TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT in `tapo_camera.txt`, not in git). Production adds the camera list per hall, taught points, scan delay and revisit settings.
+Configuration: EDGE_URL, HALL, CONFIRM_FRAMES, MIN_FACE_PX_ATTEND, DETECTOR_SCORE; demo options --session, --subject, --local-class, --source, --standby, --rf-taps, --hold, --confirm, --duration, --no-window, and for the screen test --screen, --show-camera, --people, --photo, --per-point, --point-sec, --rounds, --absent, --others, --background (camera account TAPO_IP, TAPO_USER, TAPO_PASSWORD, TAPO_STREAM, TAPO_PORT in `tapo_camera.txt`, not in git). Production adds the camera list per hall, taught points, scan delay and revisit settings.
 
 | Test | Expected |
 |---|---|

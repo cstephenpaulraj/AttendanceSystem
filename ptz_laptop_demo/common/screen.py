@@ -5,6 +5,7 @@ Both draw a "taught point" the same way: a grid of student photos (default 2 x 2
 PTZ taught point covers about 4 students), so what you align with APP 6 is exactly what APP 7 shows.
 """
 import ctypes
+import random
 import sys
 from pathlib import Path
 
@@ -122,4 +123,117 @@ def draw_point(size, cells, header="", footer="", margin=0.04):
         text(img, header, (mx, int(top * 0.7)), scale=max(0.8, top / 70), thick=2)
     if footer:
         text(img, footer, (mx, H - int(bottom * 0.3)), scale=max(0.7, bottom / 70), thick=2)
+    return img
+
+
+# --------------------------------------------------------------------------- classroom scene
+def head_crop(img, detector=None, left=0.55, right=0.55, top=0.55, bottom=1.9):
+    """Head-and-shoulders crop around the largest face. Returns (crop, (fx, fy, fw, fh)) or None."""
+    if img is None:
+        return None
+    box = None
+    if detector is not None:
+        faces = detector.detect(img)
+        if len(faces):
+            box = max(faces, key=lambda f: f[2] * f[3])[:4]
+    if box is None:                                  # no detector / no face: assume a centred portrait
+        h, w = img.shape[:2]
+        box = (w * 0.3, h * 0.25, w * 0.4, h * 0.45)
+    x, y, w, h = [float(v) for v in box]
+    x0, y0 = int(max(0, x - left * w)), int(max(0, y - top * h))
+    x1, y1 = int(min(img.shape[1], x + w + right * w)), int(min(img.shape[0], y + h + bottom * h))
+    return img[y0:y1, x0:x1].copy(), (x - x0, y - y0, w, h)
+
+
+def paste_head(canvas, crop, cx, face_top, face_w, soft=True):
+    """Paste a head-and-shoulders crop so that its face is face_w pixels wide, centred at cx."""
+    img, (fx, fy, fw, fh) = crop
+    s = face_w / fw
+    img = cv2.resize(img, (max(1, int(img.shape[1] * s)), max(1, int(img.shape[0] * s))),
+                     interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+    fx, fy, fw = fx * s, fy * s, fw * s
+    x0, y0 = int(cx - (fx + fw / 2)), int(face_top - fy)
+    H, W = canvas.shape[:2]
+    hh, hw = img.shape[:2]
+    mask = np.zeros((hh, hw), np.float32)
+    # head and shoulders: an ellipse for the head, a wide rounded block for the shoulders
+    cv2.ellipse(mask, (int(fx + fw / 2), int(fy + fw * 0.55)), (int(fw * 0.85), int(fw * 1.05)), 0, 0, 360, 1.0, -1)
+    cv2.ellipse(mask, (hw // 2, hh), (int(hw * 0.48), int(hh * 0.55)), 0, 180, 360, 1.0, -1)
+    if soft:
+        mask = cv2.GaussianBlur(mask, (0, 0), max(1.5, hw / 40))
+    mask = mask[..., None]
+    ax0, ay0, ax1, ay1 = max(0, x0), max(0, y0), min(W, x0 + hw), min(H, y0 + hh)
+    if ax1 <= ax0 or ay1 <= ay0:
+        return y0 + hh
+    sub = (slice(ay0 - y0, ay1 - y0), slice(ax0 - x0, ax1 - x0))
+    region = canvas[ay0:ay1, ax0:ax1].astype(np.float32)
+    canvas[ay0:ay1, ax0:ax1] = (region * (1 - mask[sub]) + img[sub].astype(np.float32) * mask[sub]).astype(np.uint8)
+    return y0 + hh          # bottom edge of the pasted picture: the desk in front must cover it
+
+
+def classroom_room(size):
+    """Wall, green board edge, side windows and floor (no people)."""
+    W, H = size
+    img = np.zeros((H, W, 3), np.uint8)
+    for yy in range(H):
+        img[yy, :] = np.clip(np.array([186, 200, 210], np.float32) * (0.82 + 0.25 * yy / H), 0, 255)
+    cv2.rectangle(img, (int(W * 0.30), 0), (int(W * 0.70), int(H * 0.05)), (60, 90, 50), -1)      # board edge
+    for x in (0.02, 0.86):
+        cv2.rectangle(img, (int(W * x), int(H * 0.04)), (int(W * (x + 0.12)), int(H * 0.22)), (225, 220, 205), -1)
+        cv2.rectangle(img, (int(W * x), int(H * 0.04)), (int(W * (x + 0.12)), int(H * 0.22)), (120, 120, 120), 3)
+    cv2.rectangle(img, (0, int(H * 0.70)), (W, H), (95, 98, 104), -1)                             # floor
+    return img
+
+
+def desk(img, y, h, x0=0.0, x1=1.0, colour=(38, 70, 112)):
+    W = img.shape[1]
+    cv2.rectangle(img, (int(W * x0), int(y)), (int(W * x1), int(y + h)), colour, -1)
+    cv2.rectangle(img, (int(W * x0), int(y)), (int(W * x1), int(y + max(3, h * 0.12))), (75, 112, 158), -1)
+
+
+def draw_classroom(size, front, back, seed=0, header="", footer="", marks=None):
+    """One taught point as a classroom: `front` = up to 4 (or 6) head crops seated on the front bench,
+    `back` = smaller head crops of other students in the two rows behind. No names.
+    marks = list (same order as front) of None / PRESENT / NOT_IN_LIST: a small dot on the bench."""
+    W, H = size
+    rnd = random.Random(seed)
+    img = classroom_room(size)
+    # rows behind: back row (smallest), then middle row, each with its desk
+    rows = [(0.115, 0.036, back[len(back) // 2:]), (0.235, 0.052, back[:len(back) // 2])]
+    for top, fw, crops in rows:
+        n = len(crops)
+        bottoms = []
+        for i, c in enumerate(crops):
+            cx = W * (0.08 + 0.84 * (i + 0.5) / max(n, 1)) + rnd.uniform(-0.02, 0.02) * W
+            bottoms.append(paste_head(img, c, cx, H * top + rnd.uniform(-0.01, 0.01) * H, W * fw * rnd.uniform(0.92, 1.08)))
+        y = max(min(bottoms or [H * top + W * fw * 2.0]) - H * 0.012, H * top + W * fw * 1.45)
+        desk(img, y, max(H * 0.035, max(bottoms or [0]) - y + H * 0.005))
+    # front bench: the taught point's students, side by side
+    n = max(1, len(front))
+    fw = W * (0.095 if n <= 4 else 0.075)
+    bottoms = []
+    for i, c in enumerate(front):
+        cx = W * (0.5 + (i - (n - 1) / 2) * (0.84 / max(n, 4)))
+        bottoms.append(paste_head(img, c, cx, H * 0.42 + rnd.uniform(-0.015, 0.015) * H, fw * rnd.uniform(0.96, 1.04)))
+    bench_y = min(max(min(bottoms or [H * 0.82]) - H * 0.015, H * 0.42 + fw * 1.5), H * 0.84)
+    desk(img, bench_y, H * 0.935 - bench_y, 0.03, 0.97)
+    return overlay_classroom(img, len(front), marks, header, footer)
+
+
+def overlay_classroom(img, n_front, marks=None, header="", footer=""):
+    """Status dots on the front bench and the small header / footer lines (on a copy of the scene)."""
+    img = img.copy()
+    H, W = img.shape[:2]
+    n = max(1, n_front)
+    for i, m in enumerate(marks or []):
+        if m:
+            cx = int(W * (0.5 + (i - (n - 1) / 2) * (0.84 / max(n, 4))))
+            col = GREEN if m == "PRESENT" else BLUE
+            cv2.circle(img, (cx, int(H * 0.905)), max(8, H // 90), col, -1)
+    sc = max(0.6, H / 1600)
+    if header:
+        text(img, header, (int(W * 0.02), int(H * 0.965)), scale=sc, colour=(235, 235, 235), thick=2)
+    if footer:
+        tw = cv2.getTextSize(footer, cv2.FONT_HERSHEY_SIMPLEX, sc, 2)[0][0]
+        text(img, footer, (int(W * 0.98) - tw, int(H * 0.965)), scale=sc, colour=(235, 235, 235), thick=2)
     return img

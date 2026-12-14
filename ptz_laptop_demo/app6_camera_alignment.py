@@ -5,7 +5,8 @@ screen with the Tapo MOBILE app (live view on your phone, pan/tilt arrows). This
 camera or the network, so the phone app can use the camera freely.
 
 Pictures (press SPACE or N for the next one, B for the previous one):
-  1. Taught point layout: the same 2 x 2 student photos that APP 7 shows during attendance
+  1. Classroom layout: the same picture APP 7 shows during attendance (4 students on the front bench,
+     smaller students in the rows behind, no names)
   2. Alignment target: border, corner marks, centre cross, thirds grid
   3. Plain white   (look for reflections of windows / lamps on the screen in the phone view)
   4. Plain black   (the same, for dark reflections; also shows how far the screen edge is)
@@ -28,8 +29,8 @@ import cv2
 import numpy as np
 
 from common import config
-from common.screen import (BG, GREEN, TEXT, YELLOW, draw_point, load_people, open_fullscreen, screen_size,
-                           text)
+from common.screen import (BG, GREEN, TEXT, YELLOW, draw_classroom, head_crop, load_people, open_fullscreen,
+                           screen_size, text)
 
 WIN = "APP 6 - Camera alignment (Tapo app on the phone)"
 
@@ -95,13 +96,19 @@ def main():
     args = ap.parse_args()
 
     size = (args.width, args.height) if args.width and args.height else screen_size()
-    people = [p for p in load_people(args.people).values() if not p["stranger"]][:args.per_point]
-    cells = [(cv2.imread(str(p["photo"])), f"{p['label'].split('_')[0]}  {p['name']}", None) for p in people]
-    while len(cells) < args.per_point:
-        cells.append((placeholder_face(), "sample face", None))
-    pages = [("taught point layout (as during attendance)",
-              draw_point(size, cells, header="TAUGHT POINT LAYOUT - camera alignment",
-                         footer="Faces must look sharp and fill about a quarter of the phone picture each")),
+    people = [p for p in load_people(args.people).values() if not p["stranger"]][:args.per_point + config.SCREEN_BACKGROUND]
+    try:
+        from common.face_engine import FaceEngine    # face models only, to cut the photos; no camera
+        detector = FaceEngine(need_recogniser=False, score_threshold=0.6)
+    except SystemExit:
+        detector = None
+    crops = [c for c in (head_crop(cv2.imread(str(p["photo"])), detector) for p in people) if c is not None]
+    while len(crops) < args.per_point:
+        crops.append(head_crop(placeholder_face()))
+    pages = [("classroom layout (as during attendance)",
+              draw_classroom(size, crops[:args.per_point], crops[args.per_point:], seed=1,
+                             header="classroom layout - camera alignment",
+                             footer="front-bench faces must look sharp in the phone view")),
              ("alignment target", target(size)),
              ("plain white (check for reflections)", np.full((size[1], size[0], 3), 255, np.uint8)),
              ("plain black (check for reflections)", np.zeros((size[1], size[0], 3), np.uint8))]
