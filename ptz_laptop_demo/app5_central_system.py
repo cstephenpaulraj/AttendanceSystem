@@ -36,10 +36,13 @@ HEAD = {"X-College-Key": config.COLLEGE_API_KEY}
 
 
 def call(method, path, **kw):
-    try:
-        r = requests.request(method, config.EDGE_URL + path, headers=HEAD, timeout=15, **kw)
-    except requests.RequestException:
-        sys.exit(f"Edge AI service not reachable at {config.EDGE_URL}. Start app 3 first.")
+    for attempt in range(2):
+        try:
+            r = requests.request(method, config.EDGE_URL + path, headers=HEAD, timeout=15, **kw)
+            break
+        except requests.RequestException:
+            if attempt or not config.wait_for_edge(20):
+                sys.exit(config.edge_not_reachable_help())
     if r.status_code != 200:
         sys.exit(f"Edge AI answered {r.status_code}: {r.text}")
     return r.json()

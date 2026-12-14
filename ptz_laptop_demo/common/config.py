@@ -113,3 +113,48 @@ SCREEN_STATUS_FILE = DATA_DIR / "screen_status.json"     # app 4 writes, app 7 r
 SCREEN_PER_POINT = _env("SCREEN_PER_POINT", 4, int)       # students shown at once = one taught point
 SCREEN_POINT_SEC = _env("SCREEN_POINT_SEC", 6.0, float)   # seconds each taught point stays on screen
 SCREEN_ROUNDS = _env("SCREEN_ROUNDS", 2, int)             # scan + revisit pass, then the session ends
+
+
+def keep_console_running():
+    """Windows: switch off QuickEdit for this console window.
+
+    With QuickEdit on, one click inside a console window starts a text selection ("Select" in the title)
+    and FREEZES the program in that window until Esc is pressed. For APP 3 that means the Edge AI
+    service stops answering and the other apps report "Edge AI service not reachable"."""
+    import sys
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        handle = k.GetStdHandle(-10)                      # console input
+        mode = ctypes.c_uint32()
+        if k.GetConsoleMode(handle, ctypes.byref(mode)):
+            k.SetConsoleMode(handle, (mode.value & ~0x0040) | 0x0080)   # QuickEdit off, extended flags on
+    except Exception:  # noqa: BLE001 - never stop an app because of this
+        pass
+
+
+def edge_not_reachable_help():
+    return (f"Edge AI service (APP 3) not reachable at {EDGE_URL}.\n"
+            f"  1. Is the 'APP 3 - Edge AI service' window open? If not, run 0_Start_Servers.bat and wait until it\n"
+            f"     shows 'Dashboard: {EDGE_URL}'.\n"
+            f"  2. If its title starts with 'Select', click in it and press Esc (a click froze it).\n"
+            f"  3. If it shows an error, close it, run 3_Edge_AI_Service.bat and send the error text.\n"
+            f"  4. Check: open {EDGE_URL} in the browser; the dashboard must appear.")
+
+
+def wait_for_edge(seconds=20):
+    """True when APP 3 answers /api/health within `seconds` (it may still be starting)."""
+    import time
+    import requests
+    t0 = time.time()
+    while True:
+        try:
+            requests.get(f"{EDGE_URL}/api/health", timeout=3).raise_for_status()
+            return True
+        except requests.RequestException:
+            if time.time() - t0 > seconds:
+                return False
+            print(f"  waiting for APP 3 at {EDGE_URL} ...")
+            time.sleep(3)

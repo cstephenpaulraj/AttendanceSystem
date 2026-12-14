@@ -39,14 +39,21 @@ from common.screen import draw_point, load_people, open_fullscreen, screen_size
 WIN = "APP 7 - Students on the laptop screen"
 
 
+_last_status = ({}, False)
+
+
 def read_status(path, session_id):
+    """Marks written by APP 4. If the file is busy or half written (Windows), keep the last good reading."""
+    global _last_status
     try:
-        st = json.loads(Path(path).read_text(encoding="utf-8"))
+        with open(path, "rb") as f:          # read in one go and close at once, so APP 4 can replace it
+            st = json.loads(f.read().decode("utf-8"))
     except (OSError, ValueError):
-        return {}, False
+        return _last_status
     if st.get("session_id") != session_id:
         return {}, False
-    return st.get("marked", {}), bool(st.get("ended"))
+    _last_status = (st.get("marked", {}), bool(st.get("ended")))
+    return _last_status
 
 
 def chunks(items, n):

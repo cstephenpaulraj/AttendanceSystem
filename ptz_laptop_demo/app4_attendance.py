@@ -49,7 +49,17 @@ class Edge:
         self.s = requests.Session()
 
     def call(self, method, path, ok=(200,), **kw):
-        r = self.s.request(method, self.url + path, timeout=10, **kw)
+        """One request to APP 3. If APP 3 does not answer, wait for it (up to about 30 s) and try again,
+        so a short pause of APP 3 does not lose the running session."""
+        for attempt in range(3):
+            try:
+                r = self.s.request(method, self.url + path, timeout=10, **kw)
+                break
+            except requests.RequestException:
+                if attempt == 2 or not config.wait_for_edge(10):
+                    raise
+        else:
+            raise RuntimeError("APP 3 did not answer")
         if r.status_code not in ok:
             try:
                 detail = r.json().get("detail")
@@ -92,7 +102,8 @@ def pick_session(edge, args):
                 if s["subject_code"] == args.subject and s["state"] != "ENDED"]
         if not rows:
             sys.exit(f"No open {args.subject} session today in {args.hall}. Send the timetable with APP 5 first.")
-        return rows[0]          # the latest open one (sessions are listed newest first)
+        rows.sort(key=lambda r: (r["date"], r["start_time"] or "", r.get("received_at") or ""), reverse=True)
+        return rows[0]          # the latest open one (the one sent last, if two start in the same minute)
     try:
         return edge.call("GET", "/api/sessions/current", params={"hall": args.hall})
     except RuntimeError as exc:
@@ -107,9 +118,18 @@ def write_screen_status(state, session_id, ended=False):
     marked.update({k: "NOT_IN_LIST" for k in state["extra"]})
     path = config.SCREEN_STATUS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps({"session_id": session_id, "marked": marked, "ended": ended})
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"session_id": session_id, "marked": marked, "ended": ended}), encoding="utf-8")
-    os.replace(tmp, path)
+    # Windows refuses to replace a file while APP 7 is reading it (WinError 5): try again for about 2 s.
+    # A failed status write only delays the green marks on the screen; it must never stop the session.
+    for _ in range(40):
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+            return
+        except OSError:
+            time.sleep(0.05)
+    print("  (screen status not updated this time: the file was busy)")
 
 
 def start_display(args, session_id):
@@ -241,10 +261,10 @@ def main():
         args.no_window = True      # the screen is showing the students, not the camera picture
 
     edge = Edge(config.EDGE_URL)
-    try:
-        health = edge.call("GET", "/api/health")
-    except requests.RequestException:
-        sys.exit(f"Edge AI service not reachable at {config.EDGE_URL}. Start app 3 first.")
+    config.keep_console_running()
+    if not config.wait_for_edge(20):
+        sys.exit(config.edge_not_reachable_help())
+    health = edge.call("GET", "/api/health")
     if health["face_templates"] == 0:
         print("Warning: the Edge AI database is empty. Enrol students with apps 1 and 2 first.")
     sess = pick_session(edge, args)
@@ -300,7 +320,11 @@ def main():
             except subprocess.TimeoutExpired:
                 state["display"].terminate()
 
-    rep = edge.call("POST", f"/api/sessions/{sid_session}/end", json={"unknown_faces": state["unknown_max"]})
+    try:
+        rep = edge.call("POST", f"/api/sessions/{sid_session}/end", json={"unknown_faces": state["unknown_max"]})
+    except requests.RequestException:
+        sys.exit(f"\nThe session {sid_session} could not be ended because APP 3 stopped answering. The students "
+                 f"marked so far are saved.\n" + config.edge_not_reachable_help())
     print(f"\nSession {sid_session} ended ({rep['session']['mode']}).")
     for rec in rep["records"]:
         print(f"  {rec['status']:<12} {rec['method']:<6} {rec['student_id']:<10} {rec['name'] or ''}")

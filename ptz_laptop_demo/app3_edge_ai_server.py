@@ -891,6 +891,7 @@ img{{margin-right:4px;border-radius:4px}} .note{{color:#4a5868}} .bad{{color:#a2
 
 def main():
     global db
+    config.keep_console_running()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=config.EDGE_PORT)
     ap.add_argument("--host", default=config.EDGE_HOST)

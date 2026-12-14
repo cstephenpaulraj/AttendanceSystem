@@ -222,6 +222,7 @@ td,th{{border:1px solid #d6d2c6;padding:6px 10px;text-align:left;vertical-align:
 
 
 def main():
+    config.keep_console_running()
     global engine, jobs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=config.OFFICE_PORT)
