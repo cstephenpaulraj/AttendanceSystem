@@ -341,7 +341,7 @@ Tested end to end on a Linux test machine (OpenCV 4.14, FAISS 1.16, CPU) with 6 
 
 Cloud test (virtual 1920 x 1080 screen streamed through an RTSP server with a camera account, picture made smaller, rotated, blurred and noisy; faces about 30 to 60 px): 50 test students enrolled, 3 left off the screen: 47 of 47 PRESENT, 3 ABSENT, 0 wrong, 38 s. Wrong camera password refused; session left open. Not yet run with the real C200. The camera account (`tapo_camera.txt`) is kept out of git. Details: USER_GUIDE.md Section 12.2.
 
-**Git reference points:** commit `9f8453b` on `main` is the 50-person simulation baseline and should carry the tag `50_Person_Simulation`. GitHub refuses tag creation from Claude in this repository, so the user creates the tag (commands in USER_GUIDE.md Section 20: `git tag -a 50_Person_Simulation 9f8453b` then `git push origin 50_Person_Simulation`, or a GitHub release with a new tag on that commit).
+**Git reference points:** commit `9f8453b` on `main` is the 50-person simulation baseline and should carry the tag `50_Person_Simulation`. GitHub refuses tag creation from Claude in this repository, so the user creates the tag Commit `f210602` adds the Tapo C200 screen test (commands in USER_GUIDE.md Section 20: `git tag -a 50_Person_Simulation 9f8453b` then `git push origin 50_Person_Simulation`, or a GitHub release with a new tag on that commit).
 
 ## 13. Assumptions and open points
 

@@ -501,7 +501,7 @@ The GitHub repository is https://github.com/cstephenpaulraj/AttendanceSystem (br
 | Commit | Tag (to create) | What it is |
 |---|---|---|
 | 9f8453b | 50_Person_Simulation | Baseline of the 50-person simulation: the demo with `test_students_50.zip` (50 synthetic students, 3 photos each), tested 50 of 50 enrolled, classroom pictures 36 of 36, PTZ video all 50 |
-| The commit that adds this section (14 December 2026) | none yet | Tapo C200 screen test: APP 6 camera alignment, APP 7 screen display, `--source tapo` and `--screen` in APP 4 (Section 12.2) |
+| f210602 (14 December 2026) | none yet (optional, for example Tapo_Screen_Test) | Tapo C200 screen test: APP 6 camera alignment, APP 7 screen display, `--source tapo` and `--screen` in APP 4 (Section 12.2) |
 
 GitHub does not let Claude create tags in this repository, so the tag `50_Person_Simulation` is created by you, once. Either way works.
 
